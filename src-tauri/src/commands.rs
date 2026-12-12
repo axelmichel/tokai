@@ -114,8 +114,14 @@ pub(crate) fn reposition_panel(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) fn fit_panel_height(app: AppHandle, height: f64) -> Result<(), String> {
+pub(crate) fn fit_panel_height(app: AppHandle, height: f64) -> Result<f64, String> {
     window::fit_panel_height(&app, height).map_err(|e| e.to_string())
+}
+
+/// The pointer reached the panel: on Hyprland, Sway and the like it may now fold on focus loss (#95).
+#[tauri::command]
+pub(crate) fn panel_visited() {
+    window::panel_visited();
 }
 
 /// Cut the panel window to the panel's rounded rectangle (Linux; see `window::set_panel_shape`).

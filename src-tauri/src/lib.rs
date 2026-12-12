@@ -233,6 +233,7 @@ pub fn run() {
             commands::fit_panel_height,
             commands::set_panel_pinned,
             commands::set_panel_shape,
+            commands::panel_visited,
             commands::get_usage_snapshot,
             commands::get_usage_history,
             commands::get_active_sessions,

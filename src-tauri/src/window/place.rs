@@ -9,7 +9,9 @@ use std::time::Duration;
 use tauri::{PhysicalPosition, WebviewWindow};
 
 use super::in_analytics;
-use super::rules::{best_overlap, bottom_right_target, clamp_into, Place};
+use super::rules::{
+    best_overlap, bottom_right_target, clamp_into, panel_height_cap, usable_rect, Place, Rect,
+};
 
 /// Cancels in-flight delayed panel snaps so a user drag is not yanked back.
 pub(super) static CANCEL_PANEL_SNAP: AtomicBool = AtomicBool::new(false);
@@ -30,9 +32,44 @@ fn primary_monitor(window: &WebviewWindow) -> tauri::Result<tauri::Monitor> {
         .ok_or_else(|| tauri::Error::WindowNotFound)
 }
 
-/// Place the window at the bottom-right of the primary (main) monitor.
+/// The part of a monitor the panel may use, in physical pixels: the work area
+/// the system reports, less the space Hyprland reserves for bars (#95).
+fn usable_area(monitor: &tauri::Monitor) -> Rect {
+    let (pos, size, scale) = (monitor.position(), monitor.size(), monitor.scale_factor());
+    let full = (pos.x, pos.y, size.width, size.height);
+    let work = monitor.work_area();
+    let work = (
+        work.position.x,
+        work.position.y,
+        work.size.width,
+        work.size.height,
+    );
+    let logical = (
+        (f64::from(pos.x) / scale.max(0.1)).round() as i32,
+        (f64::from(pos.y) / scale.max(0.1)).round() as i32,
+    );
+    let reserved = super::hypr::reserved(monitor.name().map(String::as_str), logical);
+    usable_rect(full, work, reserved, scale)
+}
+
+/// The tallest the panel may be (logical pixels) on the monitor it goes to:
+/// a dragged panel's own monitor, else the primary one (#95).
+pub(crate) fn panel_cap(window: &WebviewWindow) -> f64 {
+    let monitor = if PANEL_MOVED.load(Ordering::SeqCst) {
+        window.current_monitor().ok().flatten()
+    } else {
+        None
+    };
+    match monitor.map_or_else(|| primary_monitor(window).ok(), Some) {
+        Some(m) => panel_height_cap(usable_area(&m).3, m.scale_factor()),
+        None => 900.0,
+    }
+}
+
+/// Place the window at the bottom-right of the primary (main) monitor's usable area.
 pub(crate) fn position_bottom_right(window: &WebviewWindow) -> tauri::Result<()> {
     let monitor = primary_monitor(window)?;
+    let (ux, uy, uw, uh) = usable_area(&monitor);
     let origin = monitor.position();
     let screen = monitor.size();
     let scale = monitor.scale_factor();
@@ -40,8 +77,8 @@ pub(crate) fn position_bottom_right(window: &WebviewWindow) -> tauri::Result<()>
     let win_scale = window.scale_factor().unwrap_or(scale);
 
     let Some((x, y)) = bottom_right_target(
-        (origin.x, origin.y),
-        (screen.width, screen.height),
+        (ux, uy),
+        (uw, uh),
         scale,
         (win.width, win.height),
         win_scale,
@@ -51,7 +88,7 @@ pub(crate) fn position_bottom_right(window: &WebviewWindow) -> tauri::Result<()>
         return Err(tauri::Error::WindowNotFound);
     };
     log!(
-        "[tokai] panel bottom-right monitor=({},{}) screen={}x{} win={}x{} -> ({x},{y}) scale={scale:.2}",
+        "[tokai] panel bottom-right monitor=({},{}) screen={}x{} usable=({ux},{uy}) {uw}x{uh} win={}x{} -> ({x},{y}) scale={scale:.2}",
         origin.x, origin.y, screen.width, screen.height, win.width, win.height
     );
     window.set_position(PhysicalPosition::new(x, y))?;

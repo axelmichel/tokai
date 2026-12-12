@@ -3,14 +3,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow};
 
+mod hypr;
 mod place;
 mod rules;
+mod session;
 mod shape;
 
-use place::{cancel_panel_snap, panel_place, place_window, remember_spot, schedule_reposition};
+use place::{
+    cancel_panel_snap, panel_cap, panel_place, place_window, remember_spot, schedule_reposition,
+};
 pub(crate) use place::{panel_dragged, position_bottom_right};
 use place::{position_center_monitor, CANCEL_PANEL_SNAP};
 use rules::{focus_action, panel_mode_height, show_route, FocusAction, Place, ShowRoute};
+pub(crate) use session::panel_visited;
+use session::{panel_shown, waiting_for_visit};
 use shape::clear_shape;
 pub(crate) use shape::{set_panel_shape, set_window_opacity};
 
@@ -97,6 +103,7 @@ pub(crate) fn show_panel(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     };
     PANEL_DISMISSED.store(false, Ordering::SeqCst);
+    panel_shown();
     // Keep current height when already in panel-ish size so content fit is not
     // yanked back to the 640 default on every toggle/show.
     let current_h = window.outer_size().ok().map(|s| s.height).unwrap_or(0);
@@ -237,6 +244,7 @@ pub(crate) fn on_focus_changed(app: &AppHandle, focused: bool) {
         PANEL_DISMISSED.load(Ordering::SeqCst),
         now_unix_ms() < IGNORE_BLUR_UNTIL_MS.load(Ordering::SeqCst),
         analytics,
+        waiting_for_visit(),
     );
     match action {
         FocusAction::Nothing => {}
@@ -251,6 +259,7 @@ pub(crate) fn on_focus_changed(app: &AppHandle, focused: bool) {
             log!("[tokai] panel restored outside toggle -> no longer dismissed");
         }
         FocusAction::GraceIgnored => log!("[tokai] focus lost ignored (show grace)"),
+        FocusAction::NotVisited => log!("[tokai] focus lost ignored (not visited yet)"),
         FocusAction::Hide => {
             log!("[tokai] focus lost (unpinned) -> hide");
             let _ = hide_panel(app);
@@ -266,15 +275,17 @@ pub(crate) fn reposition_panel(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Resize the compact panel to its content: parked bottom-right, or kept where the user dragged it.
-pub(crate) fn fit_panel_height(app: &AppHandle, height: f64) -> tauri::Result<()> {
+/// Returns the tallest the panel may be on its monitor, so the page can scroll inside it (#95).
+pub(crate) fn fit_panel_height(app: &AppHandle, height: f64) -> tauri::Result<f64> {
     let Some(window) = app.get_webview_window("main") else {
-        return Ok(());
+        return Ok(900.0);
     };
-    let clamped = height.clamp(380.0, 900.0);
+    let cap = panel_cap(&window);
+    let clamped = height.clamp(380.0, cap);
     // Kept even in Analytics: Back to panel returns to this height.
     LAST_FIT_HEIGHT.store(clamped.to_bits(), Ordering::SeqCst);
     if in_analytics() {
-        return Ok(());
+        return Ok(cap);
     }
     log!("[tokai] fit_panel_height -> {clamped:.0}");
     remember_spot(&window);
@@ -302,7 +313,7 @@ pub(crate) fn fit_panel_height(app: &AppHandle, height: f64) -> tauri::Result<()
     let place = panel_place();
     let _ = place_window(&window, place);
     schedule_reposition(window, place);
-    Ok(())
+    Ok(cap)
 }
 
 pub(crate) fn enter_analytics_mode(app: &AppHandle) -> tauri::Result<()> {
