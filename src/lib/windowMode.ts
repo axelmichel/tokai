@@ -132,11 +132,30 @@ export async function setTrayRings(
   }
 }
 
-/** Grow/shrink the panel window to match content: parked bottom-right, or where the user dragged it. */
-export async function fitPanelHeight(contentHeight: number): Promise<void> {
+/**
+ * Grow/shrink the panel window to match content: parked bottom-right, or where the user dragged it.
+ * Resolves to the tallest the window may be on its screen (logical px), or null in the browser.
+ */
+export async function fitPanelHeight(contentHeight: number): Promise<number | null> {
   const height = Math.ceil(contentHeight);
-  if (!(height > 0)) return;
-  await call("fit_panel_height", { height });
+  if (!(height > 0) || !isTauri()) return null;
+  try {
+    return await invoke<number>("fit_panel_height", { height });
+  } catch {
+    return null;
+  }
+}
+
+let lastVisit = 0;
+/**
+ * The pointer is over the panel. On Hyprland, Sway and the like the panel folds on focus loss
+ * only after this (#95), so crossing other windows on the way to it does not close it.
+ */
+export function notePanelVisit(): void {
+  const now = Date.now();
+  if (!isTauri() || now - lastVisit < 1000) return;
+  lastVisit = now;
+  void call("panel_visited");
 }
 
 /** Pin keeps the panel always-on-top; unpin auto-hides when focus moves elsewhere. */

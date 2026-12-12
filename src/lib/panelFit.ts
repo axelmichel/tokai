@@ -1,8 +1,12 @@
 import { onCleanup, onMount } from "solid-js";
-import { fitPanelHeight, setPanelShape } from "./windowMode";
+import { fitPanelHeight, notePanelVisit, setPanelShape } from "./windowMode";
 
 /** Set on the page when the window cannot be cut to the panel's round corners. */
 const SQUARE = "tokai-square-panel";
+/** The panel's height limit on a short screen (#95): its lists scroll inside it. */
+const MAX_VAR = "--tokai-panel-max";
+/** Window height beyond the panel's own box, so the rounded bottom edge is never clipped. */
+const SLACK = 10;
 
 /** Panel-sized views mounted now; the page sizes to content while any is. */
 let mounted = 0;
@@ -44,10 +48,13 @@ export function createPanelFit(element: () => HTMLElement | undefined): () => vo
     const marginY = (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
     // offsetHeight = content + padding + border; margins sit outside and must
     // be counted or the opaque window clips the rounded bottom edge.
-    const height = Math.ceil(el.offsetHeight + marginY + 10);
+    const height = Math.ceil(el.offsetHeight + marginY + SLACK);
     if (!(height > 0) || height === lastHeight) return;
     lastHeight = height;
-    void fitPanelHeight(height);
+    void fitPanelHeight(height).then((cap) => {
+      // The window can be no taller than the screen's free space: cap the panel to it.
+      if (cap) document.documentElement.style.setProperty(MAX_VAR, `${Math.floor(cap - marginY - SLACK)}px`);
+    });
   }
 
   onMount(() => {
@@ -65,9 +72,11 @@ export function createPanelFit(element: () => HTMLElement | undefined): () => vo
     });
     const el = element();
     if (el) observer.observe(el);
+    document.addEventListener("pointermove", notePanelVisit, { passive: true });
     onCleanup(() => {
       window.clearTimeout(timer);
       observer.disconnect();
+      document.removeEventListener("pointermove", notePanelVisit);
       if (--mounted === 0) document.documentElement.classList.remove("tokai-panel-mode");
     });
   });

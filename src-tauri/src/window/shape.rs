@@ -59,21 +59,10 @@ pub(crate) fn set_panel_shape(
     Ok(true)
 }
 
-/// Whether this session's window manager clips the panel to its shape, worked
-/// out once from the environment (`rules::shape_honored`) and logged when not.
+/// Whether this session's window manager clips the panel to its shape (`rules::compositor`).
 #[cfg(target_os = "linux")]
 fn shape_honored() -> bool {
-    static HONORED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *HONORED.get_or_init(|| {
-        let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
-        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
-        let honored = super::rules::shape_honored(wayland, desktop.as_deref());
-        if !honored {
-            let desktop = desktop.as_deref().unwrap_or("unknown");
-            log!("[tokai] {desktop} on Wayland draws XWayland windows unshaped: square panel corners");
-        }
-        honored
-    })
+    super::session::compositor() == super::rules::Compositor::Full
 }
 
 pub(super) fn clear_shape(window: &WebviewWindow) {

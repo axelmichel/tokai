@@ -122,11 +122,15 @@ pub(super) enum FocusAction {
     Hide,
     /// Focus left during the show grace period (map/show flickers focus).
     GraceIgnored,
+    /// Focus left before the pointer ever reached the panel, on a compositor
+    /// where focus follows the mouse (#95): crossing other windows on the way
+    /// must not fold it.
+    NotVisited,
 }
 
 #[allow(
     clippy::fn_params_excessive_bools,
-    reason = "a pure truth table over five independent window flags"
+    reason = "a pure truth table over six independent window flags"
 )]
 pub(super) fn focus_action(
     focused: bool,
@@ -134,6 +138,7 @@ pub(super) fn focus_action(
     dismissed: bool,
     in_grace: bool,
     analytics: bool,
+    waiting_visit: bool,
 ) -> FocusAction {
     if focused {
         return if dismissed {
@@ -148,6 +153,9 @@ pub(super) fn focus_action(
     }
     if in_grace {
         return FocusAction::GraceIgnored;
+    }
+    if waiting_visit {
+        return FocusAction::NotVisited;
     }
     FocusAction::Hide
 }
@@ -180,47 +188,143 @@ pub(super) fn rounded_rect_rows(
     rows
 }
 
-/// Whether the window manager clips the panel to its X11 shape (#93). An X11 session does, and so
-/// do GNOME (Mutter) and KDE (KWin) on Wayland, which manage XWayland windows themselves. Other
-/// Wayland compositors (Hyprland, Sway and the rest of wlroots) draw an XWayland window's whole
-/// rectangle, and the pixels a shape cuts away show as black corners. Those get a square panel
-/// instead, which their own border and rounding finish. An unknown compositor gets square corners,
-/// never black ones.
-#[cfg(any(test, target_os = "linux"))]
-pub(super) fn shape_honored(wayland_session: bool, current_desktop: Option<&str>) -> bool {
-    if !wayland_session {
-        return true;
+/// Who manages Tokai's XWayland window, from the session (#93, #95).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Compositor {
+    /// An X11 session, or GNOME (Mutter) or KDE (KWin) on Wayland: the window
+    /// is clipped to its X11 shape, and focus moves on a click.
+    Full,
+    /// Any other Wayland compositor (Hyprland, Sway and the rest of wlroots):
+    /// it draws an XWayland window's whole rectangle, so a shape's cut-away
+    /// corners show black, and by default focus follows the mouse.
+    Bare,
+}
+
+/// An unknown compositor counts as `Bare`: square corners, never black ones,
+/// and a panel that does not vanish while the mouse crosses other windows.
+pub(super) fn compositor(wayland_session: bool, current_desktop: Option<&str>) -> Compositor {
+    let full = !wayland_session
+        || current_desktop.is_some_and(|desktops| {
+            desktops
+                .split(':')
+                .map(|d| d.trim().to_ascii_uppercase())
+                .any(|d| d == "GNOME" || d == "KDE")
+        });
+    if full {
+        Compositor::Full
+    } else {
+        Compositor::Bare
     }
-    current_desktop.is_some_and(|desktops| {
-        desktops
-            .split(':')
-            .map(|d| d.trim().to_ascii_uppercase())
-            .any(|d| d == "GNOME" || d == "KDE")
-    })
+}
+
+/// A monitor area in physical pixels: x, y, width, height.
+pub(super) type Rect = (i32, i32, u32, u32);
+
+/// The part of a monitor the panel may use (#95): the work area the system
+/// reports, less the space the compositor reserves for bars (`reserved`: left,
+/// top, right, bottom in logical pixels; Hyprland's XWayland publishes no work
+/// area). A work area that is empty or outside the monitor counts as the whole monitor.
+pub(super) fn usable_rect(full: Rect, work: Rect, reserved: Option<[i32; 4]>, scale: f64) -> Rect {
+    let inside = |r: Rect| {
+        r.2 > 0
+            && r.3 > 0
+            && r.0 >= full.0
+            && r.1 >= full.1
+            && i64::from(r.0) + i64::from(r.2) <= i64::from(full.0) + i64::from(full.2)
+            && i64::from(r.1) + i64::from(r.3) <= i64::from(full.1) + i64::from(full.3)
+    };
+    let base = if inside(work) { work } else { full };
+    let Some([left, top, right, bottom]) = reserved else {
+        return base;
+    };
+    let px = |v: i32| (f64::from(v.max(0)) * scale).round() as i64;
+    let (fx, fy) = (i64::from(full.0), i64::from(full.1));
+    let (fr, fb) = (fx + i64::from(full.2), fy + i64::from(full.3));
+    let (x0, y0) = (
+        i64::from(base.0).max(fx + px(left)),
+        i64::from(base.1).max(fy + px(top)),
+    );
+    let x1 = (i64::from(base.0) + i64::from(base.2)).min(fr - px(right));
+    let y1 = (i64::from(base.1) + i64::from(base.3)).min(fb - px(bottom));
+    if x1 <= x0 || y1 <= y0 {
+        return base;
+    }
+    (x0 as i32, y0 as i32, (x1 - x0) as u32, (y1 - y0) as u32)
+}
+
+/// The tallest the panel may be on a usable area `height_px` tall: room for a
+/// margin above and below (#95), never under 380 or over 900 logical pixels.
+pub(super) fn panel_height_cap(height_px: u32, scale: f64) -> f64 {
+    let logical = f64::from(height_px) / scale.max(0.1);
+    (logical - 2.0 * MARGIN_LOGICAL).clamp(380.0, 900.0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        best_overlap, bottom_right_target, clamp_into, focus_action, panel_mode_height,
-        rounded_rect_rows, shape_honored, show_route, FocusAction, ShowRoute, PANEL_HEIGHT,
+        best_overlap, bottom_right_target, clamp_into, compositor, focus_action, panel_height_cap,
+        panel_mode_height, rounded_rect_rows, show_route, usable_rect, Compositor, FocusAction,
+        ShowRoute, PANEL_HEIGHT,
     };
 
     #[test]
-    fn shapes_are_trusted_on_x11_gnome_and_kde_only() {
+    fn only_x11_gnome_and_kde_count_as_full_compositors() {
+        use Compositor::{Bare, Full};
         // An X11 session clips to the shape whatever the desktop.
-        assert!(shape_honored(false, None));
-        assert!(shape_honored(false, Some("i3")));
-        // Wayland: Mutter and KWin clip XWayland windows to their shape.
-        assert!(shape_honored(true, Some("GNOME")));
-        assert!(shape_honored(true, Some("ubuntu:GNOME")));
-        assert!(shape_honored(true, Some("KDE")));
-        // wlroots compositors and anything unknown draw the whole rectangle: square panel (#93).
-        assert!(!shape_honored(true, Some("Hyprland")));
-        assert!(!shape_honored(true, Some("sway")));
-        assert!(!shape_honored(true, Some("niri")));
-        assert!(!shape_honored(true, None));
-        assert!(!shape_honored(true, Some("")));
+        assert_eq!(compositor(false, None), Full);
+        assert_eq!(compositor(false, Some("i3")), Full);
+        // Wayland: Mutter and KWin manage XWayland windows themselves.
+        assert_eq!(compositor(true, Some("GNOME")), Full);
+        assert_eq!(compositor(true, Some("ubuntu:GNOME")), Full);
+        assert_eq!(compositor(true, Some("KDE")), Full);
+        // wlroots compositors and anything unknown: square panel (#93), hide after a visit (#95).
+        assert_eq!(compositor(true, Some("Hyprland")), Bare);
+        assert_eq!(compositor(true, Some("sway")), Bare);
+        assert_eq!(compositor(true, Some("niri")), Bare);
+        assert_eq!(compositor(true, None), Bare);
+        assert_eq!(compositor(true, Some("")), Bare);
+    }
+
+    #[test]
+    fn usable_area_leaves_out_bars() {
+        let full = (0, 0, 1366, 768);
+        // No work area and nothing reserved: the whole monitor.
+        assert_eq!(usable_rect(full, (0, 0, 0, 0), None, 1.0), full);
+        // GNOME's top bar comes in the work area.
+        assert_eq!(
+            usable_rect(full, (0, 32, 1366, 736), None, 1.0),
+            (0, 32, 1366, 736)
+        );
+        // Hyprland: no work area, a 34 px bar reserved on top (#95).
+        assert_eq!(
+            usable_rect(full, full, Some([0, 34, 0, 0]), 1.0),
+            (0, 34, 1366, 734)
+        );
+        // Reserved space is logical: twice as many pixels at scale 2.
+        let hidpi = (1920, 0, 2880, 1800);
+        assert_eq!(
+            usable_rect(hidpi, hidpi, Some([0, 30, 0, 0]), 2.0),
+            (1920, 60, 2880, 1740)
+        );
+        // Both: the tighter of the two on each side.
+        assert_eq!(
+            usable_rect(full, (0, 40, 1366, 728), Some([0, 34, 0, 20]), 1.0),
+            (0, 40, 1366, 708)
+        );
+        // Nonsense is ignored: a work area outside the monitor, a reservation bigger than it.
+        assert_eq!(usable_rect(full, (2000, 0, 100, 100), None, 1.0), full);
+        assert_eq!(usable_rect(full, full, Some([0, 900, 0, 0]), 1.0), full);
+    }
+
+    #[test]
+    fn the_panel_fits_a_short_screen() {
+        // 1366x768 with a 34 px bar: 734 usable, a 16 px margin above and below.
+        assert!((panel_height_cap(734, 1.0) - 702.0).abs() < 1e-9);
+        // Tall screens keep the old 900 limit; tiny ones the 380 floor.
+        assert!((panel_height_cap(2000, 1.0) - 900.0).abs() < 1e-9);
+        assert!((panel_height_cap(300, 1.0) - 380.0).abs() < 1e-9);
+        // Physical pixels at scale 2.
+        assert!((panel_height_cap(1468, 2.0) - 702.0).abs() < 1e-9);
     }
 
     #[test]
@@ -336,7 +440,7 @@ mod tests {
     #[test]
     fn unpinned_panel_hides_when_focus_leaves() {
         assert_eq!(
-            focus_action(false, false, false, false, false),
+            focus_action(false, false, false, false, false, false),
             FocusAction::Hide
         );
     }
@@ -344,11 +448,31 @@ mod tests {
     #[test]
     fn pinned_panel_and_analytics_stay() {
         assert_eq!(
-            focus_action(false, true, false, false, false),
+            focus_action(false, true, false, false, false, false),
             FocusAction::Nothing
         );
         assert_eq!(
-            focus_action(false, false, false, false, true),
+            focus_action(false, false, false, false, true, false),
+            FocusAction::Nothing
+        );
+    }
+
+    /// Hyprland, Sway: focus follows the mouse, so the panel waits for the pointer before it folds (#95).
+    #[test]
+    fn bare_compositor_panel_hides_only_after_a_visit() {
+        // The mouse crosses another window on its way to the panel: it stays.
+        assert_eq!(
+            focus_action(false, false, false, false, false, true),
+            FocusAction::NotVisited
+        );
+        // After the pointer has been over it, leaving folds it as usual.
+        assert_eq!(
+            focus_action(false, false, false, false, false, false),
+            FocusAction::Hide
+        );
+        // Pinned or Analytics: nothing to wait for.
+        assert_eq!(
+            focus_action(false, true, false, false, false, true),
             FocusAction::Nothing
         );
     }
@@ -356,7 +480,7 @@ mod tests {
     #[test]
     fn show_grace_ignores_focus_flicker() {
         assert_eq!(
-            focus_action(false, false, false, true, false),
+            focus_action(false, false, false, true, false, false),
             FocusAction::GraceIgnored
         );
     }
@@ -365,7 +489,7 @@ mod tests {
     #[test]
     fn panel_restored_from_dock_auto_hides_again() {
         let mut dismissed = true; // auto-hidden earlier
-        if focus_action(true, false, dismissed, false, false) == FocusAction::Restored {
+        if focus_action(true, false, dismissed, false, false, false) == FocusAction::Restored {
             dismissed = false;
         }
         assert!(
@@ -373,7 +497,7 @@ mod tests {
             "focus after a restore clears the dismissed flag"
         );
         assert_eq!(
-            focus_action(false, false, dismissed, false, false),
+            focus_action(false, false, dismissed, false, false, false),
             FocusAction::Hide
         );
     }

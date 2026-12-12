@@ -167,7 +167,7 @@
               <li><strong>Tokai runs through XWayland on Linux.</strong> On Wayland an app cannot place its own window or keep it on top, so the panel could not sit in its corner. Tokai therefore asks GTK for X11 first (<code>GDK_BACKEND=x11,wayland</code>).</li>
               <li><strong>Hyprland and similar setups</strong> often set <code>GDK_BACKEND=wayland,x11,*</code> for the whole session (the Hyprland wiki recommends it). Tokai reorders that to put x11 first, for itself only, while XWayland is running, and logs a line saying so. Without that, the panel opened in the middle of the screen with the compositor's borders. With XWayland turned off, Tokai keeps your value.</li>
               <li><strong>To choose a backend for Tokai alone,</strong> set <code>TOKAI_GDK_BACKEND</code> (for example <code>TOKAI_GDK_BACKEND=wayland</code>); it always wins.</li>
-              <li><strong>Tiling compositors</strong> may still draw their border around the panel or tile it. A window rule for the class <code>tokai</code> that floats and pins it keeps it a small corner panel.</li>
+              <li><strong>Tiling compositors</strong> may still draw their border around the panel or tile it. A window rule for the class <code>Tokai</code> that floats and pins it keeps it a small corner panel.</li>
               <li><strong>Shortcut:</strong> on Wayland, bind <code>tokai --toggle</code> to a key in your desktop's keyboard settings (see above).</li>
             </ul>
           </section>
