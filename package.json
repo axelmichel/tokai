@@ -1,6 +1,6 @@
 {
   "name": "tokai",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Local-first AI subscription usage monitor for developers",
   "type": "module",
   "scripts": {
