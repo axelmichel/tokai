@@ -19,9 +19,18 @@ pub(super) fn format_resets_in_unix(target_secs: i64) -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    let delta = target_secs - now;
+    countdown(target_secs - now)
+}
+
+/// "5d 17h", "2h 52m", "14m", "45s", "now" for the seconds left; the panel's `countdownText`
+/// writes the same text as it ticks between reads.
+fn countdown(delta: i64) -> String {
     if delta <= 0 {
         return "now".into();
+    }
+    // The last minute counts seconds, as the panel's ticking countdown does (#96).
+    if delta < 60 {
+        return format!("{delta}s");
     }
     let days = delta / 86_400;
     let hours = (delta % 86_400) / 3_600;
@@ -95,7 +104,19 @@ pub(super) fn format_system_now() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_iso_to_unix;
+    use super::{countdown, parse_iso_to_unix};
+
+    #[test]
+    fn countdown_counts_seconds_in_the_last_minute() {
+        assert_eq!(countdown(0), "now");
+        assert_eq!(countdown(-5), "now");
+        assert_eq!(countdown(1), "1s");
+        assert_eq!(countdown(59), "59s");
+        assert_eq!(countdown(60), "1m");
+        assert_eq!(countdown(14 * 60 + 59), "14m");
+        assert_eq!(countdown(2 * 3_600 + 52 * 60), "2h 52m");
+        assert_eq!(countdown(5 * 86_400 + 17 * 3_600), "5d 17h");
+    }
 
     #[test]
     fn iso_offsets_are_applied() {
