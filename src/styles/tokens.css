@@ -19,6 +19,7 @@
   --tokai-canvas: #1a1b26;
   --tokai-card: #24283b;
   --tokai-panel-bg: #1a1b26;
+  --tokai-menu-bg: #1a1b26;
   --tokai-window-bg: #1a1b26;
   --tokai-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
   --tokai-inset: inset 0 1px 0 rgba(255, 255, 255, 0.04);
@@ -92,6 +93,18 @@ html.tokai-panel-mode #root {
 button,
 select {
   font: inherit;
+}
+
+/* Every theme is dark. Without this a select's open list is drawn by the system
+   (WebKitGTK, WebView2) in its light colors under the theme's light text (#94). */
+select {
+  color-scheme: dark;
+}
+
+select option,
+select optgroup {
+  background-color: var(--tokai-menu-bg);
+  color: var(--tokai-fg);
 }
 
 @media (prefers-reduced-motion: reduce) {

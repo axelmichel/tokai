@@ -185,6 +185,8 @@ export function applyTheme(
   root.style.setProperty("--tokai-canvas", rgba(layers.canvas, alpha));
   root.style.setProperty("--tokai-card", rgba(layers.card, alpha));
   root.style.setProperty("--tokai-surface", rgba(layers.surface, alpha));
+  // Native popups (a select's open list) cannot be see-through: always the solid panel color.
+  root.style.setProperty("--tokai-menu-bg", layers.panel);
   // Outside the rounded panel: see-through when translucent, the theme's color otherwise.
   root.style.setProperty("--tokai-window-bg", seeThrough ? "transparent" : layers.panel);
   root.classList.toggle("tokai-translucent", appearance.translucent);
