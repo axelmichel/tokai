@@ -119,6 +119,7 @@ pub(crate) fn fit_panel_height(app: AppHandle, height: f64) -> Result<(), String
 }
 
 /// Cut the panel window to the panel's rounded rectangle (Linux; see `window::set_panel_shape`).
+/// False when the window manager ignores the shape: the panel then draws itself square.
 #[tauri::command]
 pub(crate) fn set_panel_shape(
     app: AppHandle,
@@ -127,7 +128,7 @@ pub(crate) fn set_panel_shape(
     width: f64,
     height: f64,
     radius: f64,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     window::set_panel_shape(&app, x, y, width, height, radius).map_err(|e| e.to_string())
 }
 

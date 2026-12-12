@@ -256,7 +256,7 @@ npm run tauri:dev      # run the app with hot reload
 npm run tauri build    # release build for this system
 ```
 
-On Linux the app runs through XWayland (`GDK_BACKEND=x11,wayland`): Wayland compositors do not let an app place its own window or keep it on top. A session-wide `GDK_BACKEND` that puts Wayland first, such as Hyprland's recommended `wayland,x11,*`, is reordered to put x11 first while XWayland is running; with XWayland turned off the session's value is kept. To choose a backend for Tokai alone, set `TOKAI_GDK_BACKEND`. Under X11 the window is also shaped to the panel's rounded corners.
+On Linux the app runs through XWayland (`GDK_BACKEND=x11,wayland`): Wayland compositors do not let an app place its own window or keep it on top. A session-wide `GDK_BACKEND` that puts Wayland first, such as Hyprland's recommended `wayland,x11,*`, is reordered to put x11 first while XWayland is running; with XWayland turned off the session's value is kept. To choose a backend for Tokai alone, set `TOKAI_GDK_BACKEND`. Under X11, GNOME and KDE the window is also shaped to the panel's rounded corners. Other Wayland compositors (Hyprland, Sway, …) draw an XWayland window's whole rectangle, so there the panel is square and the compositor's own border and rounding apply.
 
 ## Project layout
 
