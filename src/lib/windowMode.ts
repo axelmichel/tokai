@@ -144,15 +144,22 @@ export async function setPanelPinned(pinned: boolean): Promise<void> {
   await call("set_panel_pinned", { pinned });
 }
 
-/** Linux: cut the window to the panel's rounded rectangle (CSS pixels). */
+/**
+ * Linux: cut the window to the panel's rounded rectangle (CSS pixels). False when the window
+ * manager ignores the cut (Hyprland, Sway, …): the panel should then draw itself square (#93).
+ */
 export async function setPanelShape(rect: {
   x: number;
   y: number;
   width: number;
   height: number;
   radius: number;
-}): Promise<void> {
-  await call("set_panel_shape", rect);
+}): Promise<boolean> {
+  try {
+    return (await invoke<boolean>("set_panel_shape", rect)) !== false;
+  } catch {
+    return true; // browser preview
+  }
 }
 
 /**

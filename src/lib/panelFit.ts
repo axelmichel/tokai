@@ -1,13 +1,17 @@
 import { onCleanup, onMount } from "solid-js";
 import { fitPanelHeight, setPanelShape } from "./windowMode";
 
+/** Set on the page when the window cannot be cut to the panel's round corners. */
+const SQUARE = "tokai-square-panel";
+
 /** Panel-sized views mounted now; the page sizes to content while any is. */
 let mounted = 0;
 
 /**
  * Sizes the panel window to a panel element (the quick panel, or a view that
  * takes its place: an update, What's new) and rounds the window's outside
- * corners to match it (Linux; a no-op elsewhere). Refits on every resize of
+ * corners to match it (Linux; a no-op elsewhere), or squares the panel where the
+ * window manager ignores that (#93). Refits on every resize of
  * the element; returns the fit for changes it should not wait for.
  */
 export function createPanelFit(element: () => HTMLElement | undefined): () => void {
@@ -26,7 +30,10 @@ export function createPanelFit(element: () => HTMLElement | undefined): () => vo
     const key = JSON.stringify(rect);
     if (rect.width <= 0 || rect.height <= 0 || key === lastShape) return;
     lastShape = key;
-    void setPanelShape(rect);
+    void setPanelShape(rect).then((rounded) => {
+      // The window manager draws the whole window (#93): round corners would leave black wedges.
+      if (!rounded) document.documentElement.classList.add(SQUARE);
+    });
   }
 
   function fit() {

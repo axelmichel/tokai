@@ -180,12 +180,48 @@ pub(super) fn rounded_rect_rows(
     rows
 }
 
+/// Whether the window manager clips the panel to its X11 shape (#93). An X11 session does, and so
+/// do GNOME (Mutter) and KDE (KWin) on Wayland, which manage XWayland windows themselves. Other
+/// Wayland compositors (Hyprland, Sway and the rest of wlroots) draw an XWayland window's whole
+/// rectangle, and the pixels a shape cuts away show as black corners. Those get a square panel
+/// instead, which their own border and rounding finish. An unknown compositor gets square corners,
+/// never black ones.
+#[cfg(any(test, target_os = "linux"))]
+pub(super) fn shape_honored(wayland_session: bool, current_desktop: Option<&str>) -> bool {
+    if !wayland_session {
+        return true;
+    }
+    current_desktop.is_some_and(|desktops| {
+        desktops
+            .split(':')
+            .map(|d| d.trim().to_ascii_uppercase())
+            .any(|d| d == "GNOME" || d == "KDE")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         best_overlap, bottom_right_target, clamp_into, focus_action, panel_mode_height,
-        rounded_rect_rows, show_route, FocusAction, ShowRoute, PANEL_HEIGHT,
+        rounded_rect_rows, shape_honored, show_route, FocusAction, ShowRoute, PANEL_HEIGHT,
     };
+
+    #[test]
+    fn shapes_are_trusted_on_x11_gnome_and_kde_only() {
+        // An X11 session clips to the shape whatever the desktop.
+        assert!(shape_honored(false, None));
+        assert!(shape_honored(false, Some("i3")));
+        // Wayland: Mutter and KWin clip XWayland windows to their shape.
+        assert!(shape_honored(true, Some("GNOME")));
+        assert!(shape_honored(true, Some("ubuntu:GNOME")));
+        assert!(shape_honored(true, Some("KDE")));
+        // wlroots compositors and anything unknown draw the whole rectangle: square panel (#93).
+        assert!(!shape_honored(true, Some("Hyprland")));
+        assert!(!shape_honored(true, Some("sway")));
+        assert!(!shape_honored(true, Some("niri")));
+        assert!(!shape_honored(true, None));
+        assert!(!shape_honored(true, Some("")));
+    }
 
     #[test]
     fn rounded_rect_covers_the_middle_and_narrows_at_the_corners() {
