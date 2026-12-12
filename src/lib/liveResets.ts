@@ -7,18 +7,38 @@ export const MIN_RESET_GAP_SECS = 30;
 /** Resets further out wait: a periodic refresh comes first and schedules them again. */
 const HORIZON_SECS = 24 * 3600;
 
+/** Under this many seconds left, a countdown counts seconds ("45s") instead of showing "0m" (#96). */
+const SECONDS_BELOW = 60;
+/** How often the shown countdowns are worked out again: every second in a limit's last minute. */
+const TICK_MS = 5_000;
+const LAST_MINUTE_TICK_MS = 1_000;
+
 /**
- * "5d 17h", "2h 52m", "14m", "now": the countdown Rust writes into `resetsIn`
+ * "5d 17h", "2h 52m", "14m", "45s", "now": the countdown Rust writes into `resetsIn`
  * (`format_resets_in_unix`), worked out here so it can tick between reads.
  */
 export function countdownText(secs: number): string {
-  if (secs <= 0) return "now";
-  const days = Math.floor(secs / 86_400);
-  const hours = Math.floor((secs % 86_400) / 3600);
-  const mins = Math.floor((secs % 3600) / 60);
+  const whole = Math.floor(secs);
+  if (whole <= 0) return "now";
+  if (whole < SECONDS_BELOW) return `${whole}s`;
+  const days = Math.floor(whole / 86_400);
+  const hours = Math.floor((whole % 86_400) / 3600);
+  const mins = Math.floor((whole % 3600) / 60);
   if (days > 0) return `${days}d ${hours}h`;
   if (hours > 0) return `${hours}h ${mins}m`;
   return `${mins}m`;
+}
+
+/**
+ * Milliseconds until the countdowns should be worked out again: one second while any limit is
+ * within a little over a minute of its reset, so "1m" turns into "59s" on time and the seconds
+ * count down; otherwise `TICK_MS`.
+ */
+export function countdownTickMs(snapshot: UsageSnapshot, now: number): number {
+  const soon = snapshot.providers.some((p) =>
+    p.limits.some((l) => l.resetsAt && l.resetsAt > now && l.resetsAt - now <= SECONDS_BELOW + TICK_MS / 1000),
+  );
+  return soon ? LAST_MINUTE_TICK_MS : TICK_MS;
 }
 
 /**

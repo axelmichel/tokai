@@ -5,6 +5,7 @@
 import {
   countdownsOf,
   countdownText,
+  countdownTickMs,
   liveSnapshot,
   MIN_RESET_GAP_SECS,
   nextResetRefresh,
@@ -26,6 +27,11 @@ assert(countdownText(14 * M + 59) === "14m", `14m59s: ${countdownText(14 * M + 5
 assert(countdownText(2 * H + 52 * M) === "2h 52m", "2h 52m");
 assert(countdownText(5 * D + 17 * H + 30 * M) === "5d 17h", "5d 17h");
 assert(countdownText(0) === "now" && countdownText(-5) === "now", "a reset just passed reads now");
+// The last minute counts seconds, never "0m"; 60 s is still "1m", so there is one threshold (#96).
+assert(countdownText(59.9) === "59s", `59.9s: ${countdownText(59.9)}`);
+assert(countdownText(45) === "45s" && countdownText(1) === "1s", "seconds in the last minute");
+assert(countdownText(0.4) === "now", "under a second left reads now, not 0s");
+assert(countdownText(60) === "1m" && countdownText(119) === "1m", "a minute or more: minutes");
 
 const limit = (label: string, resetsAt: number | undefined, resetsIn = "stale"): UsageLimit => ({
   label,
@@ -88,6 +94,22 @@ const snap = (providers: ProviderUsage[]) => ({ providers }) as unknown as Usage
 {
   const s = snap([tool("codex", [limit("5-hour limit", now + 2)])]);
   assert(nextResetRefresh(s, now, now - 1) === now - 1 + MIN_RESET_GAP_SECS, "a read just happened: wait the gap");
+}
+
+// The clock is checked every second only while a limit is in (or about to enter) its last minute (#96).
+{
+  const s = (left: number) => snap([tool("codex", [limit("5-hour limit", now + left), limit("Weekly", now + 3 * D)])]);
+  assert(countdownTickMs(s(14 * M), now) === 5_000, "14 minutes left: every 5 s");
+  assert(countdownTickMs(s(64), now) === 1_000, "64 s left: every second, so 1m turns to 59s on time");
+  assert(countdownTickMs(s(30), now) === 1_000, "30 s left: every second");
+  assert(countdownTickMs(s(-3), now) === 5_000, "a reset already passed: back to 5 s");
+  assert(countdownTickMs(snap([tool("codex", [limit("Weekly", undefined)])]), now) === 5_000, "no reset time");
+  const last = snap([tool("codex", [limit("5-hour limit", now + 45)])]);
+  assert(
+    countdownsOf(liveSnapshot(last, now)) !== countdownsOf(liveSnapshot(last, now + 1)),
+    "in the last minute every second is new text",
+  );
+  assert(liveSnapshot(last, now + 15).providers[0].limits[0].resetsIn === "30s", "45 s left, 15 s later: 30s");
 }
 
 // Nothing within a day: no timer (the periodic refresh comes first and schedules it later).
