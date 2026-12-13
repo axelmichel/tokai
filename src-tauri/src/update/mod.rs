@@ -13,10 +13,15 @@
 //! (the system asks for a password), Windows runs the installer passively,
 //! and macOS swaps the `.app`. A build that came from none of them
 //! (`tauri dev`, a hand-built binary) can check but never installs.
+//!
+//! The AUR's `tokai-bin` repackages the `.deb`, so its binary still says
+//! `deb`. When pacman owns the running binary, the copy checks but leaves
+//! installing to the system's own updates: `pkexec` with a `.deb` cannot
+//! work there, and pacman must stay the one that put the files in.
 
 mod notes;
 
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -50,7 +55,7 @@ pub(crate) struct Available {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstallKind {
-    /// `appimage`, `deb`, `rpm`, `nsis`, `msi`, `app` or `none`.
+    /// `appimage`, `deb`, `rpm`, `nsis`, `msi`, `app`, `pacman` or `none`.
     pub(crate) kind: &'static str,
     pub(crate) can_install: bool,
     /// One line for the update card about what happens on Install.
@@ -68,17 +73,27 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Worked out once: the Settings card asks from a sync command (main
+/// thread), and the answer cannot change while Tokai runs.
 pub(crate) fn install_kind() -> InstallKind {
-    use tauri::utils::config::BundleType;
-    kind_for(tauri::utils::platform::bundle_type().map(|b| match b {
-        BundleType::AppImage => "appimage",
-        BundleType::Deb => "deb",
-        BundleType::Rpm => "rpm",
-        BundleType::Nsis => "nsis",
-        BundleType::Msi => "msi",
-        BundleType::App | BundleType::Dmg => "app",
-        _ => "none",
-    }))
+    static KIND: OnceLock<InstallKind> = OnceLock::new();
+    KIND.get_or_init(|| {
+        use tauri::utils::config::BundleType;
+        let bundle = tauri::utils::platform::bundle_type().map(|b| match b {
+            BundleType::AppImage => "appimage",
+            BundleType::Deb => "deb",
+            BundleType::Rpm => "rpm",
+            BundleType::Nsis => "nsis",
+            BundleType::Msi => "msi",
+            BundleType::App | BundleType::Dmg => "app",
+            _ => "none",
+        });
+        kind_for(match bundle {
+            Some("deb") if pacman::owns_this_binary() => Some("pacman"),
+            other => other,
+        })
+    })
+    .clone()
 }
 
 fn kind_for(kind: Option<&'static str>) -> InstallKind {
@@ -91,6 +106,11 @@ fn kind_for(kind: Option<&'static str>) -> InstallKind {
         ),
         Some(k @ ("nsis" | "msi")) => (k, true, "The installer runs on its own, then Tokai restarts."),
         Some("app") => ("app", true, "Tokai replaces itself and restarts."),
+        Some("pacman") => (
+            "pacman",
+            false,
+            "Pacman installed this copy, so it updates with the rest of your system (yay -Syu).",
+        ),
         _ => (
             "none",
             false,
@@ -231,6 +251,44 @@ pub(crate) fn open_page(app: &AppHandle, url: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Whether pacman installed the running binary (the AUR's `tokai-bin`).
+mod pacman {
+    /// Pacman's record of installed packages: one folder per package.
+    #[cfg(target_os = "linux")]
+    const LOCAL_DB: &str = "/var/lib/pacman/local";
+
+    /// Reads only the database folders named `tokai*`: a plain file lookup,
+    /// no `pacman -Qo` process, so it is cheap on the main thread. Debian,
+    /// Fedora and every other distro have no such folder and answer false.
+    #[cfg(target_os = "linux")]
+    pub(super) fn owns_this_binary() -> bool {
+        let Ok(exe) = std::env::current_exe() else {
+            return false;
+        };
+        let Ok(entries) = std::fs::read_dir(LOCAL_DB) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            entry.file_name().to_string_lossy().starts_with("tokai")
+                && std::fs::read_to_string(entry.path().join("files"))
+                    .is_ok_and(|files| lists(&files, &exe.to_string_lossy()))
+        })
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn owns_this_binary() -> bool {
+        false
+    }
+
+    /// Whether a package's `files` record (`%FILES%`, then one path per line
+    /// without the leading `/`) lists `exe`.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(super) fn lists(files: &str, exe: &str) -> bool {
+        let exe = exe.trim_start_matches('/');
+        !exe.is_empty() && files.lines().any(|line| line == exe)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,7 +299,25 @@ mod tests {
             assert!(kind_for(Some(kind)).can_install, "{kind}");
         }
         assert!(!kind_for(None).can_install);
-        assert_eq!(kind_for(Some("pacman")).kind, "none");
+        assert_eq!(kind_for(Some("snap")).kind, "none");
+    }
+
+    #[test]
+    fn a_pacman_copy_checks_but_leaves_installing_to_the_system() {
+        let kind = kind_for(Some("pacman"));
+        assert_eq!(kind.kind, "pacman");
+        assert!(!kind.can_install);
+        assert!(kind.note.contains("yay -Syu"));
+    }
+
+    #[test]
+    fn pacman_owns_only_the_exact_path_it_lists() {
+        let files = "%FILES%\nusr/\nusr/bin/\nusr/bin/tokai\nusr/share/applications/Tokai.desktop\n\n%BACKUP%\n";
+        assert!(pacman::lists(files, "/usr/bin/tokai"));
+        assert!(!pacman::lists(files, "/usr/bin/tok"));
+        assert!(!pacman::lists(files, "/home/me/.local/bin/tokai"));
+        assert!(!pacman::lists(files, ""));
+        assert!(!pacman::lists("", "/usr/bin/tokai"));
     }
 
     #[test]

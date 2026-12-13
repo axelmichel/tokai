@@ -246,9 +246,12 @@ export default function UpdateCard(props: { onClose: () => void }) {
                   <Show
                     when={kind()?.canInstall !== false}
                     fallback={
-                      <button type="button" class="up-go" onClick={() => openPage(githubReleaseUrl(u().version))}>
-                        Download <ArrowOut />
-                      </button>
+                      // A pacman copy updates with the system (the note says how); a download would bypass pacman.
+                      <Show when={kind()?.kind !== "pacman"}>
+                        <button type="button" class="up-go" onClick={() => openPage(githubReleaseUrl(u().version))}>
+                          Download <ArrowOut />
+                        </button>
+                      </Show>
                     }
                   >
                     <button type="button" class="up-go" onClick={() => void installUpdate()}>
