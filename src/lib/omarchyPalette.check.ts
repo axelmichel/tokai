@@ -1,8 +1,11 @@
 /**
  * Self-check for following the Omarchy theme. Run:
  * `node src/lib/omarchyPalette.check.ts` (Node 22.18+ strips the types).
+ * Fixture colors come from Tokai's own theme files, so none are written here.
  */
 
+import dracula from "../themes/dracula.json";
+import tokyoNight from "../themes/tokyo-night.json";
 import { OMARCHY_ID, type OmarchyTheme, omarchyThemeName, themeFromOmarchy } from "./omarchyPalette.ts";
 import { contrastRatio } from "./readability.ts";
 import type { ThemeTokens } from "./types.ts";
@@ -12,62 +15,64 @@ function assert(ok: unknown, msg: string) {
   if (!ok) failures.push(msg);
 }
 
-// Tokai's Tokyo Night, the fallback.
-const base: ThemeTokens = {
-  id: "tokyo-night",
-  name: "Tokyo Night",
-  bg: "#1A1B26",
-  surface: "#24283B",
-  border: "#3B4261",
-  fg: "#C0CAF5",
-  muted: "#9AA5CE",
-  accent: "#7AA2F7",
-  good: "#9ECE6A",
-  warn: "#E0AF68",
-  bad: "#F7768E",
-};
+/** Tokai's Tokyo Night, the fallback. */
+const base = tokyoNight as ThemeTokens;
+const other = dracula as ThemeTokens;
 
-// Omarchy's own Tokyo Night colors.toml.
-const tokyo: OmarchyTheme = {
-  name: "tokyo-night",
+/** An Omarchy palette shaped like Omarchy's own colors.toml, filled from Dracula. */
+const omarchy: OmarchyTheme = {
+  name: "dracula",
   light: false,
   colors: {
-    accent: "#7aa2f7",
-    selection: "#292e42",
-    muted: "#414868",
-    background: "#1a1b26",
-    lighter_background: "#24283b",
-    foreground: "#a9b1d6",
-    light_foreground: "#b4bee6",
-    bright_foreground: "#c0caf5",
+    background: other.bg,
+    lighter_background: other.surface,
+    muted: other.border,
+    foreground: other.muted,
+    bright_foreground: other.fg,
+    accent: other.accent,
   },
 };
 
 {
-  const t = themeFromOmarchy(tokyo, base);
-  assert(t?.id === OMARCHY_ID && t.name === "Omarchy (Tokyo Night)", "id and name");
-  assert(t?.bg === "#1a1b26" && t.surface === "#24283b" && t.border === "#414868", "layers from Omarchy");
-  assert(t?.fg === "#c0caf5" && t.accent === "#7aa2f7", "text and accent from Omarchy");
-  assert(t?.muted === "#9ba4c7", `secondary text a step dimmer than text: ${t?.muted}`);
+  const t = themeFromOmarchy(omarchy, base);
+  assert(t?.id === OMARCHY_ID && t.name === "Omarchy (Dracula)", "id and name");
+  assert(t?.bg === other.bg && t.surface === other.surface && t.border === other.border, "layers from Omarchy");
+  assert(t?.fg === other.fg && t.accent === other.accent, "text and accent from Omarchy");
   assert(t?.good === base.good && t.warn === base.warn && t.bad === base.bad, "signal colors stay Tokai's");
+  const muted = t?.muted ?? "";
+  assert(muted !== t?.fg, "secondary text differs from text");
+  assert(contrastRatio(muted, other.bg) < contrastRatio(other.fg, other.bg), "secondary text is dimmer than text");
+  assert(contrastRatio(muted, other.bg) >= 3 && contrastRatio(muted, other.surface) >= 3, "and still readable");
+}
+
+{
+  // Mapped from Omarchy's Tokyo Night, secondary text lands near Tokai's own.
+  const tokyo: OmarchyTheme = {
+    name: "tokyo-night",
+    light: false,
+    colors: { background: base.bg, lighter_background: base.surface, bright_foreground: base.fg, accent: base.accent },
+  };
+  const muted = themeFromOmarchy(tokyo, base)?.muted ?? "";
+  const gap = Math.abs(contrastRatio(muted, base.bg) - contrastRatio(base.muted, base.bg));
+  assert(gap < 0.5, `secondary text near Tokai's muted (contrast gap ${gap.toFixed(2)})`);
 }
 
 {
   // Light themes keep the last dark look: no tokens.
-  assert(themeFromOmarchy({ ...tokyo, light: true }, base) === null, "light flag");
-  const mislabeled = { ...tokyo, colors: { ...tokyo.colors, background: "#f2f0e5" } };
+  assert(themeFromOmarchy({ ...omarchy, light: true }, base) === null, "light flag");
+  const mislabeled = { ...omarchy, colors: { ...omarchy.colors, background: other.fg } };
   assert(themeFromOmarchy(mislabeled, base) === null, "light background labeled dark");
-  assert(themeFromOmarchy({ ...tokyo, colors: { accent: "#7aa2f7" } }, base) === null, "no background");
+  assert(themeFromOmarchy({ ...omarchy, colors: { accent: other.accent } }, base) === null, "no background");
 }
 
 {
   // Colors that fall short of their contrast take Tokai's.
-  const dim = { ...tokyo, colors: { ...tokyo.colors, bright_foreground: "#3a3b46", accent: "#202130" } };
+  const dim = { ...omarchy, colors: { ...omarchy.colors, bright_foreground: other.border, accent: other.surface } };
   const t = themeFromOmarchy(dim, base);
   assert(t?.fg === base.fg, "unreadable text falls back");
   assert(t?.accent === base.accent, "unreadable accent falls back");
   for (const [name, color] of Object.entries({ fg: t?.fg, accent: t?.accent })) {
-    assert(color && contrastRatio(color, t?.bg ?? "") >= 3, `${name} readable after fallback`);
+    assert(color && contrastRatio(color, other.bg) >= 3, `${name} readable after fallback`);
   }
 }
 
@@ -76,14 +81,14 @@ const tokyo: OmarchyTheme = {
   const sparse: OmarchyTheme = {
     name: "",
     light: false,
-    colors: { background: "#101010", foreground: "#d0d0d0", blue: "#5f87d7", accent: "url(x)" },
+    colors: { background: other.bg, foreground: other.fg, blue: other.accent, accent: "url(x)" },
   };
   const t = themeFromOmarchy(sparse, base);
   assert(t?.name === "Omarchy (current theme)", "unnamed theme");
-  assert(t?.fg === "#d0d0d0", "foreground as text when there is no bright one");
-  assert(t?.accent === "#5f87d7", "blue when the accent is not a color");
-  assert(/^#[0-9a-f]{6}$/.test(t?.surface ?? "") && t?.surface !== "#101010", "surface mixed from the background");
-  assert(t?.muted !== t?.fg && contrastRatio(t?.muted ?? "", "#101010") >= 3, "secondary text dimmer but readable");
+  assert(t?.fg === other.fg, "foreground as text when there is no bright one");
+  assert(t?.accent === other.accent, "blue when the accent is not a color");
+  assert(/^#[0-9a-f]{6}$/i.test(t?.surface ?? "") && t?.surface !== other.bg, "surface mixed from the background");
+  assert(t?.muted !== t?.fg && contrastRatio(t?.muted ?? "", other.bg) >= 3, "secondary text dimmer but readable");
 }
 
 assert(omarchyThemeName("tokyo-night") === "Tokyo Night", "name from slug");
