@@ -47,6 +47,16 @@ function contrast(a: RGB, b: RGB): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** WCAG relative luminance of a `#rrggbb` color (0 black to 1 white). */
+export function relativeLuminance(hex: string): number {
+  return luminance(rgb(hex));
+}
+
+/** WCAG contrast ratio of two `#rrggbb` colors (1 to 21). */
+export function contrastRatio(a: string, b: string): number {
+  return contrast(rgb(a), rgb(b));
+}
+
 /** Compositors blend in sRGB: alpha of the color over a gray backdrop. */
 function over(color: RGB, gray: number, alpha: number): RGB {
   const d = gray * 255;

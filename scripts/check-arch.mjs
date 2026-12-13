@@ -8,8 +8,9 @@
 // 1. Size ratchet: .ts/.tsx/.mjs files and Rust production code (lines before
 //    `#[cfg(test)] mod`) stay at or under 350 lines, .css at or under 500. A file
 //    already larger is listed in scripts/size-ratchet.json and may only shrink.
-// 2. Theme tokens: no raw #hex colors in src/ outside tokens, themes, mocks and
-//    theme.ts. Legacy files keep a ceiling count in the ratchet that may only fall.
+// 2. Theme tokens: no raw #hex colors in src/ outside tokens, themes, mocks,
+//    theme.ts and *.check.ts self-checks (their fixtures are other tools' colors,
+//    never drawn). Legacy files keep a ceiling count in the ratchet that may only fall.
 // 3. Boundaries: HOME/USERPROFILE only through providers/paths.rs, no sqlite3
 //    binary, src/mocks/ imported only by src/lib/{usage,history,sessions,checkup,updates}.ts,
 //    no eprintln! in Rust outside tests (log! instead).
@@ -22,7 +23,13 @@ import { fileURLToPath } from "node:url";
 
 export const CAPS = { code: 350, css: 500 };
 const RATCHET = "scripts/size-ratchet.json";
-const HEX_ALLOWED = [/^src\/styles\/tokens\.css$/, /^src\/themes\//, /^src\/mocks\//, /^src\/lib\/theme\.ts$/];
+const HEX_ALLOWED = [
+  /^src\/styles\/tokens\.css$/,
+  /^src\/themes\//,
+  /^src\/mocks\//,
+  /^src\/lib\/theme\.ts$/,
+  /\.check\.ts$/,
+];
 const MOCK_IMPORTERS = new Set([
   "src/lib/usage.ts",
   "src/lib/history.ts",

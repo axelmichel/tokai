@@ -2,6 +2,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import { MOVED_MS, type Readability, type Sample, startReader } from "./backdropReader";
+import { OMARCHY_ID } from "./omarchyPalette";
+import { omarchyRevision } from "./omarchyTheme";
 import { type Appearance, applyTheme, getThemeById, readabilityFloor } from "./theme";
 import type { ThemeTokens } from "./types";
 
@@ -43,6 +45,8 @@ export function createReadableFloor(themeId: () => string, appearance: () => App
   onMount(() => applyTheme(getThemeById(themeId()), appearance(), floor()));
   createEffect(() => {
     const id = watched();
+    // A new Omarchy palette is a theme change too: restart on it.
+    if (id === OMARCHY_ID) omarchyRevision();
     if (id !== null) onCleanup(watchReadability(getThemeById(id), untrack(floor), apply));
   });
   return floor;

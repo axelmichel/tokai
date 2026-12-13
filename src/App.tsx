@@ -5,11 +5,14 @@ import AnalyticsView from "./features/analytics/AnalyticsView";
 import { PanelOrTakeover, TakeoverDialog } from "./features/updates/Takeover";
 import { createReadableFloor } from "./lib/backdrop";
 import { readStartView, resolveStartView } from "./lib/layout";
+import { createOmarchyFollow } from "./lib/omarchyTheme";
 import { createLiveSnapshot, createRefreshSchedule } from "./lib/resetTimers";
 import { openWhatsNewAtLaunch, startUpdates } from "./lib/takeover";
 import {
   type Appearance,
   applyTheme,
+  DEFAULT_THEME_ID,
+  FIRST_THEME_LAUNCH,
   getStoredAppearance,
   getStoredThemeId,
   getThemeById,
@@ -189,6 +192,7 @@ export default function App() {
     setThemeId(nextId);
     applyTheme(getThemeById(nextId), appearance(), floor());
   }
+  createOmarchyFollow(themeId, handleThemeChange, { firstLaunch: FIRST_THEME_LAUNCH, fallback: DEFAULT_THEME_ID });
 
   function handleAppearanceChange(next: Appearance) {
     setAppearance(next);
