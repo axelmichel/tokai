@@ -11,6 +11,7 @@
 //! single use, so rotating one here would sign Codex out. An expired access
 //! token falls back to the session snapshot until Codex refreshes it.
 
+mod home;
 mod map;
 
 use std::fs::{self, File};
@@ -24,6 +25,7 @@ use crate::providers::jwt;
 use crate::providers::timefmt::{format_system_now, now_unix_ms, parse_iso_to_unix};
 use crate::providers::{Confidence, ProviderBundle, ProviderError};
 
+use home::codex_home;
 use map::{CodexContext, CodexUsage};
 
 const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
@@ -155,13 +157,6 @@ fn collect_with_auth(
             updated_at: at.map(|secs| format!("{secs}Z")),
         },
     ))
-}
-
-fn codex_home() -> Result<PathBuf, ProviderError> {
-    if let Some(dir) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
-        return Ok(PathBuf::from(dir));
-    }
-    Ok(crate::providers::paths::home()?.join(".codex"))
 }
 
 /// Codex keeps its sign-in in `auth.json` by default. With

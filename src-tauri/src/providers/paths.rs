@@ -5,6 +5,7 @@
 //! | home | `$HOME` | `$HOME` | `%USERPROFILE%` |
 //! | config | `~/.config` | `~/Library/Application Support` | `%APPDATA%` |
 //! | cache | `~/.cache` | `~/Library/Caches` | `%LOCALAPPDATA%` |
+//! | state | `~/.local/state` | none | none |
 
 use std::path::PathBuf;
 
@@ -18,6 +19,12 @@ pub(crate) fn home() -> Result<PathBuf, ProviderError> {
 /// Per-user application config folder (where Cursor keeps `User/globalStorage`).
 pub(crate) fn config() -> Option<PathBuf> {
     dirs::config_dir()
+}
+
+/// Per-user state folder (`$XDG_STATE_HOME`), Linux only: where Omarchy keeps
+/// its agent accounts. macOS and Windows have none, so this is `None` there.
+pub(crate) fn state() -> Option<PathBuf> {
+    dirs::state_dir()
 }
 
 /// Tokai's own cache folder.
