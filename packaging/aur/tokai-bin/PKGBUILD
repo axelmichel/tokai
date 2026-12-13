@@ -1,0 +1,39 @@
+# Maintainer: Richard Zampieri <https://github.com/rsaz>
+#
+# The source of truth for the AUR's tokai-bin. Release CI sets pkgver and the
+# checksums, regenerates .SRCINFO and pushes both to aur.archlinux.org; edit
+# here, not on the AUR. It repackages the release's .deb: the binary inside it
+# is the one the release workflow built. Tokai sees that pacman owns it, checks
+# for updates and leaves installing them to the system (update/mod.rs).
+
+pkgname=tokai-bin
+pkgver=1.11.0
+pkgrel=1
+pkgdesc="Usage limits, token history and live sessions for Claude Code, Codex, Cursor, OpenCode and Antigravity"
+arch=('x86_64')
+url="https://rsaz.github.io/tokai/"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator' 'dbus' 'hicolor-icon-theme')
+provides=('tokai')
+conflicts=('tokai')
+options=('!strip' '!debug')
+source=("LICENSE-${pkgver}::https://raw.githubusercontent.com/rsaz/tokai/v${pkgver}/LICENSE")
+source_x86_64=("https://github.com/rsaz/tokai/releases/download/v${pkgver}/Tokai_${pkgver}_amd64.deb")
+sha256sums=('94483c4960caf95e092a2bd8ba1d9a1a42640dd25b6a15fd800375a5c95107fa')
+sha256sums_x86_64=('c65ecb85a9c801047f5fe31de3f7ad2c247834ad331919bff57555e478cdfd1a')
+
+package() {
+  bsdtar -xf data.tar.gz -C "$pkgdir"
+
+  # Tauri names the 2x icon's folder 256x256@2; icon themes look in 256x256.
+  local icons="$pkgdir/usr/share/icons/hicolor"
+  if [[ -d "$icons/256x256@2" ]]; then
+    install -Dm644 "$icons/256x256@2/apps/tokai.png" "$icons/256x256/apps/tokai.png"
+    rm -r "$icons/256x256@2"
+  fi
+
+  # The .deb leaves Categories empty; launchers file it under Utility.
+  sed -i 's/^Categories=$/Categories=Utility;Development;/' "$pkgdir/usr/share/applications/Tokai.desktop"
+
+  install -Dm644 "LICENSE-${pkgver}" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

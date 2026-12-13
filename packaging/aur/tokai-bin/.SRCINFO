@@ -1,0 +1,22 @@
+pkgbase = tokai-bin
+	pkgdesc = Usage limits, token history and live sessions for Claude Code, Codex, Cursor, OpenCode and Antigravity
+	pkgver = 1.11.0
+	pkgrel = 1
+	url = https://rsaz.github.io/tokai/
+	arch = x86_64
+	license = MIT
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	depends = libayatana-appindicator
+	depends = dbus
+	depends = hicolor-icon-theme
+	provides = tokai
+	conflicts = tokai
+	options = !strip
+	options = !debug
+	source = LICENSE-1.11.0::https://raw.githubusercontent.com/rsaz/tokai/v1.11.0/LICENSE
+	sha256sums = 94483c4960caf95e092a2bd8ba1d9a1a42640dd25b6a15fd800375a5c95107fa
+	source_x86_64 = https://github.com/rsaz/tokai/releases/download/v1.11.0/Tokai_1.11.0_amd64.deb
+	sha256sums_x86_64 = c65ecb85a9c801047f5fe31de3f7ad2c247834ad331919bff57555e478cdfd1a
+
+pkgname = tokai-bin
