@@ -20,6 +20,7 @@ export default function ThemePicker(props: ThemePickerProps) {
     return omarchyTheme() ? [{ ...getThemeById(OMARCHY_ID), name: "Omarchy" }, ...themes] : themes;
   });
   const lightNote = () => props.value === OMARCHY_ID && omarchyTheme()?.light;
+  const followed = () => omarchyThemeName(omarchyTheme()?.name ?? "") || "your theme";
 
   return (
     <>
@@ -32,6 +33,7 @@ export default function ThemePicker(props: ThemePickerProps) {
               role="radio"
               aria-checked={props.value === theme.id}
               class={`theme-tile${props.value === theme.id ? " is-selected" : ""}`}
+              title={theme.id === OMARCHY_ID ? `Follows your Omarchy theme: ${followed()}` : undefined}
               onClick={() => props.onChange(theme.id)}
             >
               <span class="theme-tile__preview" style={{ background: theme.bg }} aria-hidden="true">
@@ -47,16 +49,17 @@ export default function ThemePicker(props: ThemePickerProps) {
                 </span>
               </span>
               <span class="theme-tile__name">
-                {theme.name}
+                {/* One line on every tile, so the Omarchy tile keeps its row the same height. */}
+                <span class="theme-tile__label">
+                  {theme.name}
+                  <Show when={theme.id === OMARCHY_ID}>
+                    <span class="theme-tile__follows"> · {followed()}</span>
+                  </Show>
+                </span>
                 <span class="theme-tile__check" aria-hidden="true">
                   {props.value === theme.id ? "✓" : ""}
                 </span>
               </span>
-              <Show when={theme.id === OMARCHY_ID}>
-                <span class="theme-tile__sub">
-                  Follows {omarchyThemeName(omarchyTheme()?.name ?? "") || "your theme"}
-                </span>
-              </Show>
             </button>
           )}
         </For>
