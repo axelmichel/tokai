@@ -60,6 +60,8 @@ Fallback: the newest `rate_limits` snapshot Codex writes into `~/.codex/sessions
 
 `CODEX_HOME` is honored when set. Otherwise the folder is `~/.codex` (`%USERPROFILE%\.codex` on Windows).
 
+**Omarchy accounts.** Omarchy can hold several Codex sign-ins and switch between them (`omarchy agent account use codex <account>`). Each added account keeps its `auth.json` in `~/.local/state/omarchy/agents/accounts/codex/<id>/` (under `$XDG_STATE_HOME` when set), and Codex runs with `CODEX_HOME` pointing there. When Omarchy's account list (`accounts/codex.json`) names an added account as active, Tokai reads the sign-in from that account's folder, so the Codex tab shows the account your sessions use. The list is only read. Token history is unchanged: Omarchy links each account's `sessions/` back to `~/.codex`. Tokai shows the active account only, not every account at once.
+
 ### Keyring sign-ins
 
 With `cli_auth_credentials_store = "keyring"` (or `"auto"` where a keyring works) in `config.toml`, Codex keeps the same JSON in the OS credential store instead of `auth.json`. When there is no `auth.json`, Tokai reads that entry (read-only):
