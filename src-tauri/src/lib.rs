@@ -14,6 +14,7 @@ mod backdrop;
 mod checkup;
 mod commands;
 mod mcp;
+mod omarchy_theme;
 mod pace;
 mod providers;
 mod push;
@@ -173,6 +174,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     watch_main_window(app);
+    omarchy_theme::watch(app.handle().clone());
     Ok(())
 }
 
@@ -254,6 +256,7 @@ pub fn run() {
             commands::check_for_update,
             commands::install_update,
             commands::update_install_kind,
+            commands::get_omarchy_theme,
             commands::get_release_notes,
             commands::open_release_page
         ])

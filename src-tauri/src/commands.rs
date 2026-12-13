@@ -283,6 +283,12 @@ pub(crate) fn update_install_kind() -> crate::update::InstallKind {
     crate::update::install_kind()
 }
 
+/// The active Omarchy theme's palette, or null without Omarchy (Settings → Theme → Omarchy).
+#[tauri::command]
+pub(crate) fn get_omarchy_theme() -> Option<crate::omarchy_theme::OmarchyTheme> {
+    crate::omarchy_theme::read()
+}
+
 /// Published releases with their notes, for What's new (GitHub, or the cached list offline).
 #[tauri::command]
 pub(crate) async fn get_release_notes() -> Result<Vec<crate::update::ReleaseNote>, String> {

@@ -9,6 +9,8 @@ import oneDark from "../themes/one-dark.json";
 import rosePine from "../themes/rose-pine.json";
 import solarizedDark from "../themes/solarized-dark.json";
 import tokyoNight from "../themes/tokyo-night.json";
+import { OMARCHY_ID } from "./omarchyPalette";
+import { omarchyPalette } from "./omarchyTheme";
 import { ANY_BACKDROP, type Backdrop, effectiveOpacity, type Ink, readableFloor, rgb } from "./readability";
 import type { ThemeTokens } from "./types";
 
@@ -16,7 +18,7 @@ const STORAGE_KEY = "tokai-theme";
 const STORAGE_VERSION_KEY = "tokai-theme-version";
 // Bumped when the default theme changes, so the new default applies once.
 const STORAGE_VERSION = "5";
-const DEFAULT_THEME_ID = "tokyo-night";
+export const DEFAULT_THEME_ID = "tokyo-night";
 const APPEARANCE_KEY = "tokai.appearance";
 
 export const themes: ThemeTokens[] = [
@@ -32,8 +34,25 @@ export const themes: ThemeTokens[] = [
   editorial,
 ] as ThemeTokens[];
 
-/** Every theme is dark; chart colors are validated against each surface. */
+/**
+ * A first launch: no theme was ever stored. Read before anything stores one, so
+ * an Omarchy first launch can start out following the Omarchy theme while a
+ * theme someone already picked is never replaced.
+ */
+export const FIRST_THEME_LAUNCH = (() => {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === null;
+  } catch {
+    return false;
+  }
+})();
+
+/**
+ * Every theme is dark; chart colors are validated against each surface. "omarchy"
+ * is the last dark palette taken from the Omarchy theme (Tokyo Night before one).
+ */
 export function getThemeById(id: string): ThemeTokens {
+  if (id === OMARCHY_ID) return omarchyPalette() ?? (tokyoNight as ThemeTokens);
   return themes.find((t) => t.id === id) ?? (tokyoNight as ThemeTokens);
 }
 

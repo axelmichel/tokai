@@ -1,0 +1,94 @@
+/* Settings → Theme: the theme tiles (and, on Omarchy, the tile that follows the system theme). */
+.theme-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--tokai-border-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--tokai-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.theme-tile:hover {
+  border-color: var(--tokai-muted);
+}
+.theme-tile.is-selected {
+  border-color: var(--tokai-accent);
+  box-shadow: 0 0 0 1px var(--tokai-accent);
+}
+.theme-tile:focus-visible {
+  outline: 2px solid var(--tokai-accent);
+  outline-offset: 2px;
+}
+.theme-tile__preview {
+  position: relative;
+  display: block;
+  height: 58px;
+  padding: 8px;
+  border-radius: 8px;
+}
+.theme-tile__card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 70%;
+  padding: 6px;
+  border: 1px solid;
+  border-radius: 6px;
+}
+.theme-tile__line {
+  height: 3px;
+  width: 80%;
+  border-radius: 2px;
+  opacity: 0.9;
+}
+.theme-tile__line--short {
+  width: 50%;
+}
+.theme-tile__bar {
+  height: 4px;
+  width: 65%;
+  border-radius: 2px;
+}
+.theme-tile__dots {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 3px;
+}
+.theme-tile__dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.theme-tile__name {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.theme-tile__check {
+  color: var(--tokai-accent);
+}
+.theme-tile__sub {
+  padding: 0 2px;
+  margin-top: -4px;
+  color: var(--tokai-muted);
+  font-size: 11px;
+}
+.theme-note {
+  margin: 4px 0 6px;
+  color: var(--tokai-muted);
+  font-size: 12px;
+}
