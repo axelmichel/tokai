@@ -24,7 +24,7 @@ src-tauri/src/providers/
   codex/map.rs         # 5-hour / weekly windows, credits, ChatGPT plan -> account type
   codex/home.rs        # Codex's folder: CODEX_HOME, else the active Omarchy account (accounts/codex.json, read-only), else ~/.codex
   cursor/              # local state.vscdb session + GetCurrentPeriodUsage; Stripe view + credit grants for credits and plan status
-    safe_storage.rs    #   token encrypted at rest (cursor-safe-storage:v1): AES-256-GCM, key from Local State via DPAPI, Windows only, read-only
+    safe_storage.rs    #   token encrypted at rest (cursor-safe-storage:v1), read-only: Windows v10 AES-256-GCM, key from Local State via DPAPI; Linux v11 AES-128-CBC, key from the Secret Service password (`secrets::find`, application `cursor`), v10 with Chromium's fixed password; macOS not yet
   opencode/            # OpenCode Go meters: auth.json key -> opencode.ai/zen/go/v1/usage
   agy/                 # Antigravity: agy -p /usage (no model call), cached 5 minutes; runs in its own process group, ended whole on a timeout
   meter.rs             # shared bundle for plans that report only percent meters
