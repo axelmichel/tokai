@@ -15,6 +15,28 @@ pub(super) fn read(service: &str, account: &str) -> Result<Option<String>, Strin
     })
 }
 
+/// Every secret in the Linux Secret Service whose attributes match, read-only.
+/// For entries keyring's service/account lookup cannot name, such as the
+/// "Safe Storage" passwords Electron apps keep under
+/// `xdg:schema` / `application`. Locked entries are skipped, never unlocked
+/// (that would prompt); a match found only locked is an error.
+#[cfg(target_os = "linux")]
+pub(super) fn find(attributes: &[(&str, &str)]) -> Result<Vec<Vec<u8>>, String> {
+    use dbus_secret_service::{EncryptionType, SecretService};
+    let service = SecretService::connect(EncryptionType::Dh).map_err(|e| e.to_string())?;
+    let found = service
+        .search_items(attributes.iter().copied().collect())
+        .map_err(|e| e.to_string())?;
+    if found.unlocked.is_empty() && !found.locked.is_empty() {
+        return Err("the keyring is locked".into());
+    }
+    Ok(found
+        .unlocked
+        .iter()
+        .filter_map(|item| item.get_secret().ok())
+        .collect())
+}
+
 /// Ok(None) only when there is no such entry.
 fn outcome(read: keyring::Result<String>) -> Result<Option<String>, String> {
     match read {
