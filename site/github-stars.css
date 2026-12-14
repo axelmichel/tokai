@@ -1,0 +1,38 @@
+/* The GitHub button in every page's nav (#102): the GitHub mark, then the
+   repository's stars, filled in when the site is built (scripts/build-site.mjs).
+   Before that, or when GitHub could not be read, it says "GitHub". */
+
+.nav__links .gh {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-block: calc(-1 * var(--space-2xs));
+  padding: var(--space-2xs) var(--space-sm);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-inner);
+  background: var(--color-paper-2);
+  color: var(--color-ink-2);
+  line-height: 1.4;
+  transition: border-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out);
+}
+.nav__links .gh:hover,
+.nav__links .gh:focus-visible {
+  border-color: color-mix(in oklab, var(--color-accent) 60%, var(--color-rule));
+  color: var(--color-ink);
+}
+.gh__mark { flex: 0 0 auto; fill: currentColor; }
+.gh__count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+/* With stars: a hairline between the mark and the count, as GitHub's own button has. */
+.gh__count--stars {
+  padding-left: var(--space-xs);
+  border-left: var(--rule-hair) solid var(--color-rule);
+  font-family: var(--font-outlier);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.gh__star { flex: 0 0 auto; fill: var(--color-accent); transition: transform var(--dur-short) var(--ease-out); }
+.nav__links .gh:hover .gh__star { transform: rotate(-12deg) scale(1.12); }

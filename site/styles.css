@@ -5,6 +5,7 @@
 /* Hallmark · waive 1 · display Inter, body Inter · the Tokai panel itself is set in Inter and IBM Plex Mono; the owner asked the page to match the app */
 @import url("./tokens.css");
 @import url("./base.css");
+@import url("./github-stars.css");
 
 /* ---------- Chrome ---------- */
 

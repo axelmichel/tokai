@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tokai in numbers: downloads, copies in use and stars</title>
+    <meta name="description" content="Tokai's public numbers, read weekly from GitHub: downloads by platform, copies in use (estimated), stars and visitors. The app itself sends no usage data.">
+    <link rel="icon" type="image/png" href="../icon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,600;14..32,700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+    <link rel="stylesheet" href="../styles.css">
+    <link rel="stylesheet" href="../numbers.css">
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to the numbers</a>
+
+    <svg width="0" height="0" class="visually-hidden" aria-hidden="true">
+      <symbol id="heart" viewBox="0 0 16 16"><path d="M8 14.2 6.9 13.2C3 9.7.5 7.4.5 4.6.5 2.3 2.3.5 4.6.5c1.3 0 2.5.6 3.4 1.6C8.9 1.1 10.1.5 11.4.5c2.3 0 4.1 1.8 4.1 4.1 0 2.8-2.5 5.1-6.4 8.6Z"/></symbol>
+    </svg>
+
+    <header class="nav">
+      <div class="container nav__row">
+        <a class="wordmark" href="../" aria-label="Tokai home">
+          <span class="wordmark__mark" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14"><rect x="3" y="7" width="2" height="6" rx="1"/><rect x="7" y="3" width="2" height="10" rx="1"/><rect x="11" y="5" width="2" height="8" rx="1"/></svg>
+          </span>
+          tokai
+        </a>
+        <nav class="nav__links" aria-label="Primary">
+          <a href="../#install">Install</a>
+          <a href="../docs/">Guide</a>
+          <a href="../whats-new/">What's new</a>
+          <a class="gh" href="https://github.com/rsaz/tokai">
+            <svg class="gh__mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
+            <span class="gh__count">GitHub</span>
+          </a>
+          <a class="sponsor" href="https://github.com/sponsors/rsaz" aria-label="Sponsor">
+            <svg class="heart" width="14" height="14" aria-hidden="true"><use href="#heart"/></svg>
+            Sponsor
+          </a>
+        </nav>
+      </div>
+    </header>
+
+        <main class="container numbers" id="content">
+<!-- NUMBERS -->
+      <section class="block" aria-labelledby="counted">
+        <header class="block__head"><h2 id="counted">How these are counted</h2><p>Everything here comes from what GitHub already records about the repository. Nothing comes from the app.</p></header>
+        <div class="notes">
+          <div class="note-card"><h3>Downloads</h3><p>GitHub's count of each release file. They include the install scripts and the installers Tokai's updater fetches, so they mix new users with upgrades.</p></div>
+          <div class="note-card"><h3>Copies in use</h3><p>An estimate. A running copy reads the latest release's <code>latest.json</code> 20 seconds after it starts, then every 6 hours: 2 to 4 times a day. Copies with update checks off are not counted.</p></div>
+          <div class="note-card"><h3>Stars and visitors</h3><p>From the repository's own pages. GitHub keeps visitor numbers for 14 days, so they are saved every week to keep a longer record.</p></div>
+          <div class="note-card"><h3>Where it comes from</h3><p>A GitHub workflow (<a href="https://github.com/rsaz/tokai/blob/main/.github/workflows/stats.yml">stats.yml</a>) reads all of this once a week and keeps every reading on the <a href="https://github.com/rsaz/tokai/tree/stats">stats branch</a>.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer__row">
+        <a class="wordmark wordmark--small" href="../" aria-label="Tokai home">tokai</a>
+        <ul class="footer__links">
+          <li><a href="../docs/">Guide</a></li>
+          <li><a href="../whats-new/">What's new</a></li>
+          <li><a href="./">Numbers</a></li>
+          <li><a href="https://github.com/rsaz/tokai">Source</a></li>
+          <li><a href="https://github.com/rsaz/tokai/releases">Releases</a></li>
+          <li><a href="https://github.com/rsaz/tokai/blob/main/CONTRIBUTING.md">Contribute</a></li>
+          <li><a class="sponsor" href="https://github.com/sponsors/rsaz"><svg class="heart" width="12" height="12" aria-hidden="true"><use href="#heart"/></svg>Sponsor</a></li>
+          <li><a href="https://github.com/rsaz/tokai/blob/main/LICENSE">MIT</a></li>
+        </ul>
+        <p class="footer__legal">By Richard Zampieri. Not affiliated with Anthropic, OpenAI, Anysphere, Anomaly or Google.</p>
+      </div>
+    </footer>
+    <p class="visually-hidden" role="status" id="copy-status"></p>
+  </body>
+</html>

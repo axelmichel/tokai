@@ -1,6 +1,6 @@
 name: Pages
 
-# Publishes the download page and the install scripts to
+# Publishes the download page, the guide, What's new, Numbers and the install scripts to
 # https://rsaz.github.io/tokai/ whenever they change on main, and after each
 # release (release.yml starts it), so the page's live demo runs what people
 # download. What's new (site/whats-new/) lists every release's notes, so it is
@@ -17,6 +17,7 @@ on:
       - "src-tauri/icons/**"
       - "src/lib/releaseNotes.ts"
       - "scripts/release-page.mjs"
+      - "scripts/numbers-page.mjs"
       - ".github/workflows/pages.yml"
   release:
     types: [published, edited]
@@ -75,6 +76,10 @@ jobs:
           cd "$RUNNER_TEMP/demo"
           npm ci --no-audit --no-fund
           npx vite build --base ./ --outDir "$GITHUB_WORKSPACE/_demo" --emptyOutDir
+      # The Numbers page (#102) reads the weekly snapshots stats.yml keeps on
+      # the stats branch; before its first run there is none, and the page says so.
+      - name: Stats snapshots
+        run: git fetch --no-tags origin stats:refs/remotes/origin/stats || echo "No stats branch yet."
       - run: node scripts/build-site.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
