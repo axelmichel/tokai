@@ -1,0 +1,71 @@
+name: Stats
+
+# Tokai's public numbers (#102), from what GitHub already has: downloads per
+# release and platform, update checks (an estimate of copies in use), stars,
+# forks and watchers, and, with the STATS_TOKEN secret, 14-day views, clones
+# and referrers. Tokai itself sends no usage data.
+#
+# Once a week (and by hand) a dated snapshot goes on the `stats` branch
+# (snapshots/<date>.json, scripts/stats-snapshot.mjs), never on main; the site's
+# Numbers page is built from them, so the Pages workflow runs afterwards.
+#
+# STATS_TOKEN: a fine-grained token for this repository only, with
+# "Administration: read" (GitHub's traffic numbers need it; GITHUB_TOKEN cannot
+# have it). Without it the snapshot leaves traffic out.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write # the stats branch
+  actions: write # starts the Pages workflow
+
+concurrency:
+  group: stats
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the numbers from GitHub
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
+        run: node scripts/stats-snapshot.mjs "$RUNNER_TEMP/snapshot"
+      - name: Keep the snapshot on the stats branch
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          dir="$RUNNER_TEMP/stats"
+          if git ls-remote --exit-code --heads origin stats >/dev/null; then
+            git fetch --no-tags origin stats
+            git worktree add -B stats "$dir" origin/stats
+          else
+            # First run: a branch with no history of main's.
+            git worktree add --orphan -b stats "$dir"
+          fi
+          mkdir -p "$dir/snapshots"
+          cp "$RUNNER_TEMP"/snapshot/*.json "$dir/snapshots/"
+          cd "$dir"
+          if [ ! -f README.md ]; then
+            printf '%s\n' "# Tokai stats" "" "Weekly snapshots of Tokai's public numbers, read from GitHub by .github/workflows/stats.yml on main. The site's Numbers page is built from them: https://rsaz.github.io/tokai/numbers/" > README.md
+          fi
+          git add README.md snapshots
+          if git diff --cached --quiet; then
+            echo "Nothing new to keep."
+          else
+            git commit -q -m "Stats $(date -u +%Y-%m-%d)"
+            git push origin stats
+          fi
+      - name: Rebuild the Numbers page
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml --repo "${GITHUB_REPOSITORY}" --ref main

@@ -1,0 +1,98 @@
+/* Numbers (numbers/index.html, #102): the guide's layout (docs.css), Tokai's
+   public numbers built by scripts/numbers-page.mjs. One measure per chart,
+   one hue (the accent); figures in the mono face; text stays in text inks. */
+
+.numbers__asof,
+.numbers__pending { color: var(--color-muted); }
+.numbers__asof { margin-bottom: var(--space-lg); font-size: var(--text-sm); }
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+}
+.tile {
+  padding: var(--space-md) var(--space-lg);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper-2);
+}
+.tile__value {
+  font-family: var(--font-outlier);
+  font-size: var(--text-2xl);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+.tile__label { margin-top: var(--space-2xs); color: var(--color-ink-2); font-weight: 600; }
+.tile__note { margin-top: var(--space-2xs); color: var(--color-muted); font-size: var(--text-xs); }
+
+.doc h2[id] { margin-top: var(--space-xl); margin-bottom: var(--space-md); }
+
+/* Horizontal bars: label, track, value. Platform totals lead their files. */
+.bars {
+  display: grid;
+  gap: var(--space-xs);
+  max-width: 44rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bars__row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) 4rem;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+}
+.doc .bars__row { max-width: none; margin-top: 0; } /* the guide's list limit is in ch, which bold rows widen */
+.doc .bars__row--group { margin-top: var(--space-xs); color: var(--color-ink); font-weight: 600; }
+.doc .bars__row--group:first-child { margin-top: 0; }
+.bars__row:not(.bars__row--group) .bars__label { padding-left: var(--space-md); }
+.bars__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars__track { height: 8px; border-radius: 4px; background: var(--color-paper-3); }
+.bars__fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--color-accent) 60%, var(--color-paper-3));
+}
+.bars__row--group .bars__fill { background: var(--color-accent); }
+.bars__value { font-family: var(--font-outlier); text-align: right; color: var(--color-ink); }
+
+.line,
+.columns { width: 100%; max-width: 44rem; height: auto; overflow: visible; }
+.line path { fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line circle { fill: var(--color-accent); stroke: var(--color-paper); stroke-width: 2; }
+.columns rect { fill: var(--color-accent); }
+.chart__label { fill: var(--color-muted); font-family: var(--font-body); font-size: 12px; }
+.chart__value { fill: var(--color-ink); font-family: var(--font-outlier); font-size: 13px; }
+.chart__base { stroke: var(--color-rule); stroke-width: 1; }
+.doc h3 { margin-top: var(--space-lg); margin-bottom: var(--space-sm); }
+.columns rect:hover,
+.line circle:hover { fill: var(--color-focus); }
+
+.table-wrap { overflow-x: auto; max-width: 44rem; }
+.numbers__table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.numbers__table th,
+.numbers__table td {
+  padding: var(--space-xs) var(--space-sm);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+  text-align: left;
+}
+.numbers__table thead th { color: var(--color-muted); font-weight: 600; }
+.numbers__table .num { text-align: right; }
+.numbers__table td.num { font-family: var(--font-outlier); }
+.numbers__table th[scope="row"] { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 40rem) {
+  .bars__row { grid-template-columns: 6.5rem minmax(0, 1fr) 3rem; gap: var(--space-xs); }
+  .bars__row:not(.bars__row--group) .bars__label { padding-left: var(--space-xs); }
+  .tile { padding: var(--space-sm) var(--space-md); }
+  .tile__value { font-size: var(--text-xl); }
+  .numbers__table th,
+  .numbers__table td { padding-inline: var(--space-xs); }
+}
