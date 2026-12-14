@@ -39,6 +39,7 @@ Tokai does not sign in to anything itself. It reads the sign-in each tool alread
   - **Windows:** with the key in `%APPDATA%\Cursor\Local State`, which Windows unprotects only for the signed-in user (DPAPI).
   - **Linux** (Cursor 3.34 and later): with Cursor's "Safe Storage" password from your keyring (GNOME Keyring, KWallet: the Secret Service entry `chrome_libsecret_os_crypt_password_v2` for `application` `cursor`). A locked keyring is skipped, never unlocked; Tokai says so. Without a keyring Cursor uses Chromium's fixed password, which Tokai also reads.
   - **macOS:** not read yet; Tokai says so instead of reporting an expired sign-in.
+- **Cursor teams.** A member of more than one team sees the team Cursor has active (the one its team switcher last chose, read from `state.vscdb`, read-only); Tokai asks Cursor for that team's figures and names it in the Team row. Analytics' Cursor token history covers every team.
 - **Antigravity limits** need the `agy` command: Tokai runs `agy -p /usage` (45 s limit, at most once every 5 minutes). Without agy installed the tab shows its setup step; history still reads from the conversation files.
 - A tool that is not installed or not signed in shows as **Not connected** with its setup step, never as an error.
 

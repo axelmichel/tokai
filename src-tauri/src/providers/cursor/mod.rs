@@ -7,6 +7,7 @@
 
 mod map;
 mod safe_storage;
+mod team;
 
 use std::path::PathBuf;
 
@@ -39,16 +40,18 @@ pub(super) fn collect_cursor() -> Result<ProviderBundle, ProviderError> {
     if jwt::exp_ms(&access).is_some_and(|exp| exp <= now_unix_ms()) {
         return Err(ProviderError::Auth(EXPIRED.into()));
     }
-    let period = connect_post(PERIOD_URL, &access)?;
+    let team = auth.team.id;
+    let period = connect_post(PERIOD_URL, &access, team)?;
     // The rest only adds detail; read it side by side so one slow call costs
     // one timeout, not five.
     let (plan, grok_bot, summary, stripe, grants) = std::thread::scope(|scope| {
         let token = access.as_str();
-        let plan = scope.spawn(|| connect_post(PLAN_URL, token).unwrap_or(Value::Null));
-        let grok = scope.spawn(|| connect_post(GROK_BOT_URL, token).unwrap_or(Value::Null));
-        let summary = scope.spawn(|| fetch_usage_summary(token));
+        let post = |url: &str| connect_post(url, token, team).unwrap_or(Value::Null);
+        let plan = scope.spawn(move || post(PLAN_URL));
+        let grok = scope.spawn(move || post(GROK_BOT_URL));
+        let summary = scope.spawn(|| fetch_usage_summary(token, team));
         let stripe = scope.spawn(|| cursor_com_get(STRIPE_URL, token));
-        let grants = scope.spawn(|| connect_post(CREDIT_GRANTS_URL, token).unwrap_or(Value::Null));
+        let grants = scope.spawn(move || post(CREDIT_GRANTS_URL));
         let join = |h: std::thread::ScopedJoinHandle<'_, Value>| h.join().unwrap_or(Value::Null);
         (
             join(plan),
@@ -68,7 +71,7 @@ pub(super) fn collect_cursor() -> Result<ProviderBundle, ProviderError> {
         Some(format_system_now()),
     );
     map::apply_billing(&mut bundle, &stripe, &grants, (now_unix_ms() / 1000) as i64);
-    map::apply_team(&mut bundle, auth.team.as_deref());
+    team::apply_team(&mut bundle, auth.team.name.as_deref());
     Ok(bundle)
 }
 
@@ -102,8 +105,8 @@ fn db_path() -> Result<PathBuf, ProviderError> {
 struct CursorAuth {
     access_token: Option<String>,
     membership: Option<String>,
-    /// `cursorAuth/cachedTeam`: the organisation, as JSON.
-    team: Option<String>,
+    /// The team Cursor has active; every request asks for its figures.
+    team: team::ActiveTeam,
 }
 
 /// Cursor's sign-in from its state database, opened read-only with the SQLite
@@ -133,46 +136,68 @@ fn read_auth_from(path: &std::path::Path) -> Result<CursorAuth, ProviderError> {
     // Leaves no -wal/-shm files in Cursor's folder; waits briefly on a busy lock.
     let db = crate::providers::history::sqlite::open_read_only(path).map_err(unreadable)?;
     let mut query = db
-        .prepare("SELECT key, value FROM ItemTable WHERE key IN (?1, ?2, ?3)")
+        .prepare("SELECT key, value FROM ItemTable WHERE key IN (?1, ?2, ?3, ?4, ?5)")
         .map_err(unreadable)?;
     let mut auth = CursorAuth {
         access_token: None,
         membership: None,
-        team: None,
+        team: team::ActiveTeam::default(),
     };
+    let (mut ai, mut cached_team, mut visible_teams) = (None, None, None);
     let mut rows = query
         .query([
             "cursorAuth/accessToken",
             "cursorAuth/stripeMembershipType",
             "cursorAuth/cachedTeam",
+            team::APP_USER_KEY,
+            team::VISIBLE_TEAMS_KEY,
         ])
         .map_err(unreadable)?;
     while let Some(row) = rows.next().map_err(unreadable)? {
         let key: String = row.get(0).map_err(unreadable)?;
         // VS Code's ItemTable declares value as BLOB but stores text.
-        let value = match row.get_ref(1).map_err(unreadable)? {
-            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => {
-                String::from_utf8_lossy(bytes).trim().to_string()
-            }
-            _ => String::new(),
+        let bytes = match row.get_ref(1).map_err(unreadable)? {
+            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => bytes,
+            _ => continue,
         };
+        // Large (hundreds of KB): parsed in place, never copied.
+        if key == team::APP_USER_KEY {
+            ai = team::ai_settings(bytes);
+            continue;
+        }
+        let value = String::from_utf8_lossy(bytes).trim().to_string();
         if value.is_empty() {
             continue;
         }
         match key.as_str() {
             "cursorAuth/accessToken" => auth.access_token = Some(value),
             "cursorAuth/stripeMembershipType" => auth.membership = Some(value),
-            "cursorAuth/cachedTeam" => auth.team = Some(value),
+            "cursorAuth/cachedTeam" => cached_team = Some(value),
+            team::VISIBLE_TEAMS_KEY => visible_teams = Some(value),
             _ => {}
         }
     }
+    auth.team = team::resolve(
+        ai.as_ref(),
+        cached_team.as_deref(),
+        visible_teams.as_deref(),
+    );
     Ok(auth)
 }
 
 /// Team and Enterprise seats often omit plan percentages on the period call.
 /// `usage-summary` carries the membership and, for those seats, the request meter.
-fn fetch_usage_summary(access: &str) -> Value {
-    cursor_com_get(USAGE_SUMMARY_URL, access)
+fn fetch_usage_summary(access: &str, team: Option<i64>) -> Value {
+    cursor_com_get(&usage_summary_url(team), access)
+}
+
+/// Without a team the summary answers for the account's first team, whatever
+/// Cursor has active.
+fn usage_summary_url(team: Option<i64>) -> String {
+    match team {
+        Some(id) => format!("{USAGE_SUMMARY_URL}?teamId={id}"),
+        None => USAGE_SUMMARY_URL.to_string(),
+    }
 }
 
 /// A cursor.com page's own read, signed with the session cookie the IDE uses.
@@ -203,12 +228,16 @@ fn jwt_user_id(token: &str) -> Option<String> {
     }
 }
 
-fn connect_post(url: &str, access: &str) -> Result<Value, ProviderError> {
-    let response = ureq::post(url)
+fn connect_post(url: &str, access: &str, team: Option<i64>) -> Result<Value, ProviderError> {
+    let mut request = ureq::post(url)
         .set("Authorization", &format!("Bearer {access}"))
         .timeout(std::time::Duration::from_secs(10))
         .set("Content-Type", "application/json")
-        .set("Connect-Protocol-Version", "1")
+        .set("Connect-Protocol-Version", "1");
+    if let Some(id) = team {
+        request = request.set(team::TEAM_HEADER, &id.to_string());
+    }
+    let response = request
         .send_json(serde_json::json!({}))
         .map_err(|err| match err {
             ureq::Error::Status(401 | 403, _) => ProviderError::Auth(EXPIRED.into()),
@@ -278,7 +307,55 @@ mod tests {
             .unwrap();
         let auth = read_auth_from(&empty).unwrap();
         assert!(auth.access_token.is_none(), "signed out: no token");
+        assert_eq!(
+            auth.team,
+            team::ActiveTeam::default(),
+            "no team keys: no team"
+        );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_the_active_team_cursor_switched_to() {
+        let dir = std::env::temp_dir().join(format!("tokai-cursor-team-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.vscdb");
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch("CREATE TABLE ItemTable (key TEXT, value BLOB);")
+            .unwrap();
+        let mut insert = db
+            .prepare("INSERT INTO ItemTable VALUES (?1, CAST(?2 AS BLOB))")
+            .unwrap();
+        // The switch went to team 28; the cached profile still names team 9.
+        for (key, value) in [
+            (
+                team::APP_USER_KEY,
+                r#"{"composer":{"x":1},"aiSettings":{"teamId":28,"teamIds":[9,28]}}"#,
+            ),
+            ("cursorAuth/cachedTeam", r#"{"teamId":9,"name":"Other"}"#),
+            (
+                team::VISIBLE_TEAMS_KEY,
+                r#"{"authId":"a","teams":[{"id":9,"name":"Other"},{"id":28,"name":"Vancouver"}]}"#,
+            ),
+        ] {
+            insert.execute([key, value]).unwrap();
+        }
+        drop(insert);
+        drop(db);
+        let auth = read_auth_from(&path).expect("read-only open");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(auth.team.id, Some(28));
+        assert_eq!(auth.team.name.as_deref(), Some("Vancouver"));
+    }
+
+    #[test]
+    fn the_usage_summary_asks_for_the_active_team() {
+        assert_eq!(usage_summary_url(None), USAGE_SUMMARY_URL);
+        assert_eq!(
+            usage_summary_url(Some(28_763_405)),
+            format!("{USAGE_SUMMARY_URL}?teamId=28763405")
+        );
     }
 
     #[test]
