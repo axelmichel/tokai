@@ -10,9 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,600;14..32,700&family=IBM+Plex+Mono:wght@400;500&display=swap">
     <link rel="stylesheet" href="../styles.css">
-    <link rel="stylesheet" href="../docs.css">
     <link rel="stylesheet" href="../numbers.css">
-    <script src="../docs.js" defer></script>
   </head>
   <body>
     <a class="skip" href="#content">Skip to the numbers</a>
@@ -45,33 +43,17 @@
       </div>
     </header>
 
-        <main class="container guide" id="content">
-      <nav class="toc" aria-label="On this page">
-        <p class="toc__title">On this page</p>
-        <ol>
-          <li><a href="#content">Overview</a></li>
-          <li><a href="#downloads">Downloads by platform</a></li>
-          <li><a href="#releases">Every release</a></li>
-          <li><a href="#counted">How these are counted</a></li>
-        </ol>
-      </nav>
-
-      <article class="doc">
-        <header class="doc__head">
-          <h1>Tokai in numbers</h1>
-          <p class="lead">How many people download and use Tokai, from what GitHub already records. Tokai itself sends no usage data: no telemetry, no analytics, no Tokai server.</p>
-        </header>
+        <main class="container numbers" id="content">
 <!-- NUMBERS -->
-        <section aria-labelledby="counted">
-          <h2 id="counted">How these are counted</h2>
-          <ul>
-            <li><strong>Downloads</strong> are GitHub's counts of each release file. They include installs through the install scripts and the installers Tokai's updater fetches, so they mix new users with upgrades.</li>
-            <li><strong>Copies in use</strong> is an estimate. A running copy reads the latest release's <code>latest.json</code> 20 seconds after it starts and then every 6 hours, so 2 to 4 times a day; the update checks per day divided by 4 and by 2 give the range. Copies with update checks turned off are not counted.</li>
-            <li><strong>Stars and visitors</strong> come from GitHub's repository pages. GitHub keeps visitor numbers for 14 days, so they are saved weekly to keep a longer record.</li>
-            <li>A GitHub workflow reads all of this once a week (<a href="https://github.com/rsaz/tokai/blob/main/.github/workflows/stats.yml">stats.yml</a>) and keeps every reading on the <a href="https://github.com/rsaz/tokai/tree/stats">stats branch</a>.</li>
-          </ul>
-        </section>
-      </article>
+      <section class="block" aria-labelledby="counted">
+        <header class="block__head"><h2 id="counted">How these are counted</h2><p>Everything here comes from what GitHub already records about the repository. Nothing comes from the app.</p></header>
+        <div class="notes">
+          <div class="note-card"><h3>Downloads</h3><p>GitHub's count of each release file. They include the install scripts and the installers Tokai's updater fetches, so they mix new users with upgrades.</p></div>
+          <div class="note-card"><h3>Copies in use</h3><p>An estimate. A running copy reads the latest release's <code>latest.json</code> 20 seconds after it starts, then every 6 hours: 2 to 4 times a day. Copies with update checks off are not counted.</p></div>
+          <div class="note-card"><h3>Stars and visitors</h3><p>From the repository's own pages. GitHub keeps visitor numbers for 14 days, so they are saved every week to keep a longer record.</p></div>
+          <div class="note-card"><h3>Where it comes from</h3><p>A GitHub workflow (<a href="https://github.com/rsaz/tokai/blob/main/.github/workflows/stats.yml">stats.yml</a>) reads all of this once a week and keeps every reading on the <a href="https://github.com/rsaz/tokai/tree/stats">stats branch</a>.</p></div>
+        </div>
+      </section>
     </main>
 
     <footer class="footer">

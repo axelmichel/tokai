@@ -1,7 +1,7 @@
 // The site's Numbers page (site/numbers/, #102): Tokai's public numbers from
 // the weekly snapshots .github/workflows/stats.yml keeps on the `stats` branch
 // (scripts/stats-snapshot.mjs). Built with the site; without snapshots the
-// page says the numbers are on their way.
+// page says the numbers are on their way. The charts are in numbers-charts.mjs.
 //
 //   import { buildNumbersPage } from "./numbers-page.mjs";
 //   buildNumbersPage("site/numbers/index.html", "_site/numbers/index.html", snapshots);
@@ -9,11 +9,20 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  DATE,
+  html,
+  NUM,
+  platformCards,
+  referrerBars,
+  releaseColumns,
+  short,
+  splitBar,
+  starLine,
+  stat,
+  viewColumns,
+} from "./numbers-charts.mjs";
 
-const html = (text) =>
-  String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const NUM = new Intl.NumberFormat("en");
-const DATE = new Intl.DateTimeFormat("en", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 const DAY_MS = 86_400_000;
 
 /** Download kinds, grouped by platform, as the page lists them. */
@@ -27,17 +36,17 @@ export const PLATFORMS = [
     ],
   ],
   [
-    "macOS",
+    "Windows",
     [
-      ["macDmg", ".dmg"],
-      ["macUpdate", "app update"],
+      ["windowsExe", "Installer (.exe)"],
+      ["windowsMsi", ".msi"],
     ],
   ],
   [
-    "Windows",
+    "macOS",
     [
-      ["windowsExe", "installer (.exe)"],
-      ["windowsMsi", ".msi"],
+      ["macDmg", ".dmg"],
+      ["macUpdate", "App update"],
     ],
   ],
 ];
@@ -73,77 +82,17 @@ export function viewDays(snapshots) {
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function bars(rows, label) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  const items = rows
-    .map(
-      (r) => `<li class="bars__row${r.group ? " bars__row--group" : ""}">
-  <span class="bars__label">${html(r.label)}</span>
-  <span class="bars__track" aria-hidden="true"><span class="bars__fill" style="width:${((r.value / max) * 100).toFixed(1)}%"></span></span>
-  <span class="bars__value num">${NUM.format(r.value)}</span>
-</li>`,
-    )
-    .join("\n");
-  return `<ul class="bars" aria-label="${html(label)}">\n${items}\n</ul>`;
+/** Platform totals and their file kinds, largest platform first. */
+function platformTotals(releases) {
+  const sum = (kind) => releases.reduce((s, r) => s + (r.counts[kind] ?? 0), 0);
+  return PLATFORMS.map(([name, kinds]) => {
+    const rows = kinds.map(([kind, label]) => ({ label, value: sum(kind) }));
+    return { name, value: rows.reduce((s, k) => s + k.value, 0), kinds: rows };
+  }).sort((a, b) => b.value - a.value);
 }
 
-const SHORT = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
-const short = (iso) => SHORT.format(new Date(iso));
-const label = (x, y, text, anchor = "start", cls = "chart__label") =>
-  `<text class="${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${anchor}">${html(text)}</text>`;
-
-/** A small one-series line: stars per snapshot, its ends labeled with value and date. */
-function line(points, title) {
-  if (points.length < 2) return "";
-  const [w, h, left, right, top, bottom] = [640, 180, 8, 40, 24, 28];
-  const values = points.map((p) => p.value);
-  const [lo, hi] = [Math.min(...values), Math.max(...values)];
-  const x = (i) => left + (i / (points.length - 1)) * (w - left - right);
-  const y = (v) => h - bottom - ((v - lo) / Math.max(1, hi - lo)) * (h - top - bottom);
-  const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
-  const dots = points
-    .map(
-      (p, i) =>
-        `<circle cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="4"><title>${html(p.date)}: ${NUM.format(p.value)} stars</title></circle>`,
-    )
-    .join("");
-  const [first, last] = [points[0], points.at(-1)];
-  const ends = [
-    label(x(0), y(first.value) - 10, NUM.format(first.value), "start", "chart__value"),
-    label(x(points.length - 1), y(last.value) - 10, NUM.format(last.value), "end", "chart__value"),
-    label(x(0), h - 6, short(first.at)),
-    label(x(points.length - 1), h - 6, short(last.at), "end"),
-  ].join("");
-  return `<svg class="line" viewBox="0 0 ${w} ${h}" role="img" aria-label="${html(title)}"><path d="${path}"/>${dots}${ends}</svg>`;
-}
-
-/** A small one-series column chart: views per day, with its date range and busiest day. */
-function columns(days, title) {
-  if (!days.length) return "";
-  const [w, h, top, bottom] = [640, 170, 22, 26];
-  const plot = h - top - bottom;
-  const max = Math.max(1, ...days.map((d) => d.count));
-  const slot = w / days.length;
-  const bw = Math.max(2, slot * 0.6);
-  const cols = days
-    .map((d, i) => {
-      const bh = Math.max(2, (d.count / max) * plot);
-      return `<rect x="${(i * slot + (slot - bw) / 2).toFixed(1)}" y="${(top + plot - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2"><title>${html(d.date)}: ${NUM.format(d.count)} views, ${NUM.format(d.uniques)} visitors</title></rect>`;
-    })
-    .join("");
-  const busiest = days.reduce((a, b) => (b.count > a.count ? b : a));
-  const marks = [
-    `<line class="chart__base" x1="0" x2="${w}" y1="${top + plot}" y2="${top + plot}"/>`,
-    label(0, 14, `busiest day: ${NUM.format(busiest.count)} views (${short(busiest.date)})`),
-    label(0, h - 6, short(days[0].date)),
-    label(w, h - 6, short(days.at(-1).date), "end"),
-  ].join("");
-  return `<svg class="columns" viewBox="0 0 ${w} ${h}" role="img" aria-label="${html(title)}">${marks}${cols}</svg>`;
-}
-
-function tile(value, label, note = "") {
-  return `<div class="tile"><p class="tile__value num">${value}</p><p class="tile__label">${html(label)}</p>${note ? `<p class="tile__note">${note}</p>` : ""}</div>`;
-}
+const section = (id, title, intro, body) =>
+  `<section class="block" aria-labelledby="${id}"><header class="block__head"><h2 id="${id}">${html(title)}</h2>${intro ? `<p>${intro}</p>` : ""}</header>${body}</section>`;
 
 /** The page body for the snapshots, oldest first. */
 export function numbersHtml(snapshots) {
@@ -151,73 +100,87 @@ export function numbersHtml(snapshots) {
   if (!snap) {
     return '<p class="numbers__pending">The first numbers are on their way: they are read from GitHub once a week. Meanwhile, every release and its downloads are on <a href="https://github.com/rsaz/tokai/releases">GitHub</a>.</p>';
   }
-  const total = snap.releases.reduce((sum, r) => sum + downloads(r), 0);
+  const releases = [...snap.releases].sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt));
+  const total = releases.reduce((sum, r) => sum + downloads(r), 0);
+  const platforms = platformTotals(releases);
   const copies = activeCopies(snap);
+  const first = releases[0];
+  const days = first ? Math.max(1, Math.round((Date.parse(snap.takenAt) - Date.parse(first.publishedAt)) / DAY_MS)) : 0;
+  const span =
+    days && days <= 60
+      ? `in ${NUM.format(days)} days`
+      : first
+        ? `since ${DATE.format(new Date(first.publishedAt))}`
+        : "";
+  const copiesText = copies ? `${NUM.format(copies.low)}–${NUM.format(copies.high)}` : "–";
+
   const parts = [
-    `<p class="numbers__asof">Read from GitHub on <time datetime="${html(snap.takenAt)}">${DATE.format(new Date(snap.takenAt))}</time>, updated weekly.</p>`,
-    '<div class="tiles">',
-    tile(NUM.format(snap.repo.stars), "GitHub stars"),
-    tile(NUM.format(total), "Downloads, every release", "installers and the updates they fetch"),
-    copies
-      ? tile(
-          `${NUM.format(copies.low)}–${NUM.format(copies.high)}`,
-          "Copies in use, estimated",
-          `from update checks while ${html(copies.release)} was the latest`,
-        )
-      : "",
-    tile(NUM.format(snap.repo.forks), "Forks"),
-    "</div>",
+    `<header class="numbers__hero">
+  <p class="numbers__eyebrow">Tokai in numbers</p>
+  <h1><span class="num">${NUM.format(total)}</span> downloads ${html(span)}.</h1>
+  <p class="lead">${NUM.format(releases.length)} releases for Linux, Windows and macOS, and about ${copiesText} copies in use right now. Read from GitHub, never from your computer: Tokai itself sends no usage data.</p>
+  <p class="numbers__asof">Read on <time datetime="${html(snap.takenAt)}">${DATE.format(new Date(snap.takenAt))}</time> · updated every week</p>
+</header>`,
+    `<dl class="stats">${[
+      stat(NUM.format(total), "Downloads", "every installer, every release"),
+      stat(
+        copiesText,
+        "Copies in use",
+        copies
+          ? `estimated, from update checks while ${html(copies.release.replace(/^v/, ""))} was the latest`
+          : "estimated once a release has been out a day",
+      ),
+      stat(NUM.format(releases.length), "Releases", first ? `since ${short(first.publishedAt)}` : ""),
+      stat(
+        NUM.format(snap.repo.stars),
+        "GitHub stars",
+        `${NUM.format(snap.repo.forks)} forks · ${NUM.format(snap.repo.watchers)} watching`,
+      ),
+    ].join("")}</dl>`,
+    section(
+      "platforms",
+      "Where it runs",
+      "Downloads by platform across every release, and the files people chose.",
+      splitBar(platforms, total) + platformCards(platforms, total),
+    ),
   ];
 
-  const platformRows = PLATFORMS.flatMap(([name, kinds]) => {
-    const sum = (kind) => snap.releases.reduce((s, r) => s + (r.counts[kind] ?? 0), 0);
-    return [
-      { label: name, value: kinds.reduce((s, [kind]) => s + sum(kind), 0), group: true },
-      ...kinds.map(([kind, label]) => ({ label, value: sum(kind) })),
-    ];
-  });
-  parts.push(
-    '<h2 id="downloads">Downloads by platform</h2>',
-    bars(platformRows, "Downloads by platform, every release"),
-  );
-
-  const stars = snapshots.map((s) => ({ date: DATE.format(new Date(s.takenAt)), at: s.takenAt, value: s.repo.stars }));
-  if (stars.length > 1)
-    parts.push('<h2 id="stars">Stars over time</h2>', line(stars, "GitHub stars per weekly reading"));
-
-  const rows = [...snap.releases]
-    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+  const table = releases
+    .slice()
+    .reverse()
     .map(
       (r) =>
         `<tr><th scope="row"><a href="https://github.com/rsaz/tokai/releases/tag/${html(r.tag)}">${html(r.tag.replace(/^v/, ""))}</a></th><td>${DATE.format(new Date(r.publishedAt))}</td><td class="num">${NUM.format(downloads(r))}</td><td class="num">${r.counts.updateChecks === undefined ? "–" : NUM.format(r.counts.updateChecks)}</td></tr>`,
     )
     .join("\n");
   parts.push(
-    '<h2 id="releases">Every release</h2>',
-    `<div class="table-wrap"><table class="numbers__table"><thead><tr><th scope="col">Version</th><th scope="col">Published</th><th scope="col" class="num">Downloads</th><th scope="col" class="num">Update checks</th></tr></thead><tbody>\n${rows}\n</tbody></table></div>`,
+    section(
+      "releases",
+      "Release by release",
+      "Downloads of each version, oldest to newest; the latest is brightest. Hover a column for its date and update checks.",
+      `${releaseColumns(releases, downloads)}<details class="numbers__details"><summary>Every release in a table</summary><div class="table-wrap"><table class="numbers__table"><thead><tr><th scope="col">Version</th><th scope="col">Published</th><th scope="col" class="num">Downloads</th><th scope="col" class="num">Update checks</th></tr></thead><tbody>\n${table}\n</tbody></table></div></details>`,
+    ),
   );
+
+  const stars = snapshots.map((s) => ({ at: s.takenAt, value: s.repo.stars }));
+  if (stars.length > 1) parts.push(section("stars", "Stars over time", "One reading a week.", starLine(stars)));
 
   const views = viewDays(snapshots);
   if (views.length) {
     const recent = views.slice(-14);
     const [count, uniques] = recent.reduce(([c, u], d) => [c + d.count, u + d.uniques], [0, 0]);
+    const referrers = (snap.traffic?.referrers ?? []).slice(0, 8);
     parts.push(
-      '<h2 id="visitors">Visitors to the repository</h2>',
-      `<p>${NUM.format(count)} views by about ${NUM.format(uniques)} visitors in the last ${recent.length} days on record.</p>`,
-      columns(views, "Repository views per day"),
+      section(
+        "visitors",
+        "Visitors to the repository",
+        `${NUM.format(count)} views by about ${NUM.format(uniques)} visitors in the last ${recent.length} days on record.`,
+        viewColumns(views) +
+          (referrers.length ? `<h3 class="numbers__sub">Where visitors came from</h3>${referrerBars(referrers)}` : ""),
+      ),
     );
-    const referrers = snap.traffic?.referrers ?? [];
-    if (referrers.length) {
-      parts.push(
-        "<h3>Where visitors came from</h3>",
-        bars(
-          referrers.slice(0, 8).map((r) => ({ label: r.site, value: r.count })),
-          "Views by referring site, last 14 days",
-        ),
-      );
-    }
   }
-  return parts.filter(Boolean).join("\n");
+  return parts.join("\n");
 }
 
 export function buildNumbersPage(templatePath, outPath, snapshots) {

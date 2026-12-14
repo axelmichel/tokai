@@ -114,7 +114,8 @@ test("the page escapes what comes from GitHub and labels the estimate", () => {
   ]);
   assert.match(body, /estimated/);
   assert.doesNotMatch(body, /<script>/);
-  assert.match(body, /Downloads by platform/);
+  assert.match(body, /Where it runs/);
+  assert.match(body, />3<\/span> downloads in \d+ days/, "the headline is the total");
 });
 
 test("snapshots load from a folder, oldest first, skipping damaged files", () => {
