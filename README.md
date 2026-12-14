@@ -179,7 +179,7 @@ The first launch after an update opens on **What's new**: the version rolls up t
 
 ### Looks
 
-Ten themes (Tokyo Night, Catppuccin Mocha, Dracula, Nord, One Dark, Gruvbox Dark, Rosé Pine, Solarized Dark, GitHub Dark, Editorial) and adjustable translucency, in **Settings**.
+Ten themes (Tokyo Night, Catppuccin Mocha, Dracula, Nord, One Dark, Gruvbox Dark, Rosé Pine, Solarized Dark, GitHub Dark, Editorial) and adjustable translucency, in **Settings**. On [Omarchy](https://omarchy.org), an **Omarchy** theme follows your system theme and repaints on every switch (light Omarchy themes keep Tokai's last dark look).
 
 **Keep text readable** (on by default) raises a translucent window's opacity just enough that text keeps its contrast. On a Linux X11 session it follows the desktop around the panel; on Wayland, macOS and Windows it uses a minimum that reads on any background. Turn it off to use exactly the opacity you set.
 
