@@ -8,7 +8,7 @@
     "src-tauri/src/providers/claude/oauth.rs": 568,
     "src-tauri/src/providers/codex/map.rs": 577,
     "src-tauri/src/providers/codex/mod.rs": 454,
-    "src-tauri/src/providers/cursor/map.rs": 698,
+    "src-tauri/src/providers/cursor/map.rs": 683,
     "src-tauri/src/providers/history/sessions.rs": 422,
     "src-tauri/src/providers/mod.rs": 454
   },

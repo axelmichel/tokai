@@ -479,21 +479,6 @@ fn pooled_seat_rows(plan_info: &Value, grok_bot: &Value, summary: &Value) -> Vec
     rows
 }
 
-/// The organisation the seat belongs to, as Cursor caches it locally
-/// (`cursorAuth/cachedTeam`: `{"teamId": 1, "name": "…"}`).
-pub(super) fn apply_team(bundle: &mut ProviderBundle, cached_team: Option<&str>) {
-    let name = cached_team
-        .and_then(|text| serde_json::from_str::<Value>(text).ok())
-        .and_then(|team| Some(team.get("name")?.as_str()?.trim().to_string()))
-        .filter(|name| !name.is_empty());
-    if let Some(name) = name {
-        bundle.provider.info.push(InfoRow {
-            label: "Team".into(),
-            detail: name,
-        });
-    }
-}
-
 fn resets_for(limits: &[UsageLimit]) -> String {
     limits
         .iter()
@@ -698,6 +683,7 @@ fn money(cents: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::team::{apply_team, resolve};
     use super::*;
     use serde_json::json;
 
@@ -1105,7 +1091,8 @@ mod tests {
             &summary,
             None,
         );
-        apply_team(&mut bundle, Some(r#"{"teamId":7,"name":" Acme Mining "}"#));
+        let team = resolve(None, Some(r#"{"teamId":7,"name":" Acme Mining "}"#), None);
+        apply_team(&mut bundle, team.name.as_deref());
         let row = |label: &str| {
             bundle
                 .provider
@@ -1143,9 +1130,9 @@ mod tests {
         );
         // A missing or damaged team cache adds nothing.
         let mut bundle = empty;
-        apply_team(&mut bundle, None);
-        apply_team(&mut bundle, Some("not json"));
-        apply_team(&mut bundle, Some(r#"{"name":"  "}"#));
+        for cached in [None, Some("not json"), Some(r#"{"name":"  "}"#)] {
+            apply_team(&mut bundle, resolve(None, cached, None).name.as_deref());
+        }
         assert!(bundle.provider.info.is_empty());
     }
 
