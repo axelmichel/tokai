@@ -19,6 +19,8 @@
 //! installing to the system's own updates: `pkexec` with a `.deb` cannot
 //! work there, and pacman must stay the one that put the files in.
 
+#[cfg(target_os = "linux")]
+mod appimage;
 mod notes;
 
 use std::sync::{Mutex, OnceLock};
@@ -174,6 +176,10 @@ pub(crate) async fn install(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| friendly(&e.to_string()))?;
     log!("[tokai] update to {} installed; restarting", update.version);
+    #[cfg(target_os = "linux")]
+    if install_kind().kind == "appimage" {
+        appimage::restart(&app);
+    }
     // From this async thread: lets every plugin clean up (the single-instance
     // lock included) before the new version starts.
     app.request_restart();
