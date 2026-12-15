@@ -39,6 +39,8 @@ const OVERALL = /^(weekly|monthly|daily|5-hour|current session|session)\b/i;
 export type Caveat = { label: string; usedPercent: number; resetsAt: number | null };
 
 export type UseFirst = {
+  /** The provider id: each Claude account is ranked on its own. */
+  id: string;
   source: Source;
   name: string;
   /** The limit the suggestion is about ("Weekly limit", "Cursor models"). */
@@ -55,7 +57,7 @@ export type UseFirst = {
 };
 
 /** A tool that cannot be used now, and when it comes back. */
-export type Blocked = { source: Source; name: string; label: string; backAt: number | null };
+export type Blocked = { id: string; source: Source; name: string; label: string; backAt: number | null };
 
 export type UseFirstPlan = {
   /** Usable tools, in the order to use them; `[0]` is "now". */
@@ -130,7 +132,7 @@ function blockedBy(provider: ProviderUsage, stops: UsageLimit[], mine: UsageLimi
   let backAt: number | null = null;
   if (known) backAt = stops.length ? Math.max(...resets) : Math.min(...resets);
   const label = (stops[0] ?? why.find((l) => l.resetsAt === backAt) ?? why[0]).label;
-  return { source: provider.source, name: provider.name, label, backAt };
+  return { id: provider.id, source: provider.source, name: provider.name, label, backAt };
 }
 
 /** Why a connected tool cannot be used now and when it comes back, or null while it can. */
@@ -157,6 +159,7 @@ function suggestion(provider: ProviderUsage, main: UsageLimit, now: number): Use
     .filter((l) => l !== main && !isMoney(l) && l.usedPercent >= CAVEAT_PERCENT && (!l.resetsAt || l.resetsAt > now))
     .sort((a, b) => b.usedPercent - a.usedPercent)[0];
   return {
+    id: provider.id,
     source: provider.source,
     name: provider.name,
     label: main.label,
@@ -243,11 +246,11 @@ export function useFirstTitle(item: UseFirst, now: number): string {
   );
 }
 
-/** `sources` with the suggested tools first, in suggestion order; the rest keep theirs. */
-export function orderByUseFirst<T extends Source>(sources: T[], order: UseFirst[]): T[] {
-  const rank = (source: T) => {
-    const at = order.findIndex((item) => item.source === source);
+/** Card keys (provider ids) with the suggested entries first, in suggestion order; the rest keep theirs. */
+export function orderByUseFirst(keys: string[], order: UseFirst[]): string[] {
+  const rank = (key: string) => {
+    const at = order.findIndex((item) => item.id === key);
     return at < 0 ? order.length : at;
   };
-  return [...sources].sort((a, b) => rank(a) - rank(b));
+  return [...keys].sort((a, b) => rank(a) - rank(b));
 }

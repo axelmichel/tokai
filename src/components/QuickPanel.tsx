@@ -1,11 +1,13 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { claudeEntries, claudeIdentity, claudeView } from "../lib/accounts";
 import { createPanelFit } from "../lib/panelFit";
-import { panelTabSignal } from "../lib/panelTab";
+import { claudeAccountSignal, panelTabSignal } from "../lib/panelTab";
 import type { SourceId, UsageLimit, UsageSnapshot } from "../lib/types";
 import { API_SEPARATE, bottomRows, noFiguresNote, resetCaption, staleLabel, unavailableNote } from "../lib/usageRows";
 import { usageTone } from "../lib/usageTone";
 import { dragFromBar, setPanelPinned } from "../lib/windowMode";
 import AppName from "./AppName";
+import ClaudeAccountSwitch from "./ClaudeAccountSwitch";
 import { ChartIcon, CloseIcon, ExternalIcon, ModelMark, PinIcon, RefreshIcon, ToolIcon } from "./icons";
 import { MeterBar } from "./ProgressBar";
 import UsageCards from "./UsageCards";
@@ -114,22 +116,32 @@ export default function QuickPanel(props: QuickPanelProps) {
   );
   let panelEl: HTMLDivElement | undefined;
 
-  const models = createMemo(() => props.snapshot.models.filter((m) => m.source === source()));
+  // The Claude tab shows one account at a time: its own hero, chips and models.
+  const [claudeId, setClaudeId] = claudeAccountSignal();
+  const claudeEntry = () => {
+    const entries = claudeEntries(props.snapshot);
+    return entries.find((p) => p.id === claudeId()) ?? entries[0];
+  };
+  const claude = createMemo(() => claudeView(props.snapshot, claudeEntry()));
+  const models = createMemo(() =>
+    source() === "claude" ? claude().models : props.snapshot.models.filter((m) => m.source === source()),
+  );
 
   const limitsMissing = () => {
-    const k = props.snapshot.kpis;
+    const k = claude().kpis;
     return (
       k.sessionUsedPercent == null &&
       k.extraUsedPercent == null &&
       k.weeklyResetsIn === "n/a" &&
-      !props.snapshot.models.some((model) => model.source === "claude")
+      !claude().models.length
     );
   };
 
   /** Enterprise is billed by what it spends, so its extra usage is the bill. */
-  const spendLabel = () => (props.snapshot.account.mode === "enterprise" ? "Spend" : "Extra Credits");
+  const spendLabel = () => (claude().account.mode === "enterprise" ? "Spend" : "Extra Credits");
 
-  const providerFor = (id: SourceId) => props.snapshot.providers.find((provider) => provider.source === id);
+  const providerFor = (id: SourceId) =>
+    id === "claude" ? claudeEntry() : props.snapshot.providers.find((provider) => provider.source === id);
   const tabProvider = () => providerFor(source());
 
   /**
@@ -138,15 +150,15 @@ export default function QuickPanel(props: QuickPanelProps) {
    * Sources show its setup step), so the bar fits what they use.
    */
   const visibleTabs = createMemo(() =>
-    TABS.filter((tab) => {
-      if (tab.id === "all") return true;
-      const provider = providerFor(tab.id);
-      return !!provider && provider.status !== "not_set_up";
-    }),
+    TABS.filter(
+      (tab) =>
+        tab.id === "all" || props.snapshot.providers.some((p) => p.source === tab.id && p.status !== "not_set_up"),
+    ),
   );
   const compactTabs = () => visibleTabs().length - 1 >= COMPACT_TABS_FROM;
-  /** Open a tool's tab, if it has one. */
-  const openTab = (id: SourceId) => {
+  /** Open a tool's tab, if it has one; `entry` picks a Claude account. */
+  const openTab = (id: SourceId, entry?: string) => {
+    if (entry && id === "claude") setClaudeId(entry);
     if (visibleTabs().some((tab) => tab.id === id)) setSource(id);
   };
   // A tool that goes away takes its tab along; a pinned tab waits while tools are checked.
@@ -156,7 +168,7 @@ export default function QuickPanel(props: QuickPanelProps) {
 
   /** Claude Monitor-shaped meter list, in Tokai row layout. */
   const meters = createMemo(() => {
-    const k = props.snapshot.kpis;
+    const k = claude().kpis;
     const selected = source();
     const rows: {
       id: string;
@@ -265,7 +277,7 @@ export default function QuickPanel(props: QuickPanelProps) {
       });
     }
 
-    if (selected === "claude" && props.snapshot.account.pockets.includes("api")) {
+    if (selected === "claude" && claude().account.pockets.includes("api")) {
       rows.push({
         id: "api",
         label: "API",
@@ -285,7 +297,7 @@ export default function QuickPanel(props: QuickPanelProps) {
   const shown = createMemo(() => {
     const selected = source();
     if (!isProviderTab(selected)) {
-      const k = props.snapshot.kpis;
+      const k = claude().kpis;
       return {
         label: k.primaryLabel === "Extra Credits" ? spendLabel() : k.primaryLabel,
         used: k.primaryUsedPercent,
@@ -293,10 +305,10 @@ export default function QuickPanel(props: QuickPanelProps) {
         detail: k.primaryLabel === "Extra Credits" ? k.extraDetail : null,
         missing: limitsMissing(),
         missingNote: (() => {
-          const claude = providerFor("claude");
-          return claude?.status && claude.status !== "connected"
-            ? unavailableNote("Claude", claude.status, claude.note)
-            : props.snapshot.account.planModeNote;
+          const entry = claudeEntry();
+          return entry?.status && entry.status !== "connected"
+            ? unavailableNote("Claude", entry.status, entry.note)
+            : claude().account.planModeNote;
         })(),
       };
     }
@@ -353,41 +365,8 @@ export default function QuickPanel(props: QuickPanelProps) {
       const option = plan && plan !== type ? plan : null;
       return { type, option, hasApi: Boolean(provider.hasApi) };
     }
-    return claudeIdentity();
+    return claudeIdentity(claude().account);
   });
-
-  function claudeIdentity(): { type: string | null; option: string | null; hasApi: boolean } {
-    const label = props.snapshot.account.planLabel;
-    const pockets = props.snapshot.account.pockets;
-    const kinds = pockets.length
-      ? pockets
-      : props.snapshot.account.mode === "unknown"
-        ? []
-        : [props.snapshot.account.mode];
-    const hasApi = kinds.includes("api");
-    const primary = kinds.find((pocket) => pocket !== "api");
-    const individualOptions = new Set(["Free", "Pro", "Max", "Ultra"]);
-    const type =
-      primary === "team"
-        ? "Team"
-        : primary === "enterprise"
-          ? "Enterprise"
-          : primary === "individual"
-            ? "Individual"
-            : null;
-    const option =
-      primary === "individual" && individualOptions.has(label)
-        ? label
-        : primary &&
-            primary !== "individual" &&
-            label &&
-            label !== type &&
-            label !== "API" &&
-            !individualOptions.has(label)
-          ? label
-          : null;
-    return { type, option, hasApi };
-  }
 
   const syncPanelHeight = createPanelFit(() => panelEl);
   onMount(() => void setPanelPinned(pinned()));
@@ -500,7 +479,6 @@ export default function QuickPanel(props: QuickPanelProps) {
         fallback={
           <UsageCards
             snapshot={props.snapshot}
-            claudeIdentity={claudeIdentity()}
             firstRun={props.firstRun}
             savedAt={props.savedAt}
             refreshFailed={props.refreshFailed}
@@ -534,6 +512,13 @@ export default function QuickPanel(props: QuickPanelProps) {
                   <span class="panel__badge panel__badge--api">API</span>
                 </Show>
               </div>
+              <Show when={source() === "claude"}>
+                <ClaudeAccountSwitch
+                  entries={claudeEntries(props.snapshot)}
+                  selected={claudeEntry()?.id}
+                  onSelect={setClaudeId}
+                />
+              </Show>
               <Show when={staleLabel(tabProvider()?.fetchedAt, Date.now(), tabProvider()?.status === "error")}>
                 {(label) => (
                   <span class="usage-stale" title="Live data could not be read; these are the last figures">

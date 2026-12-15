@@ -22,7 +22,9 @@ const now = 1_800_000_000;
 
 function weekly(source: Weekly["source"], label: string, usedPercent: number, days = 30): Weekly {
   return {
+    id: source,
     source,
+    account: "",
     name: source,
     limit: { label, usedPercent, resetsIn: "" },
     start: now - 12 * DAY,

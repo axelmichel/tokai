@@ -1,3 +1,4 @@
+import { withAccount } from "./accounts.ts";
 import type { ProviderUsage, UsageLimit, UsageSnapshot } from "./types.ts";
 import { isMoney, wholeTool } from "./useFirst.ts";
 
@@ -85,7 +86,7 @@ function toolLine(provider: ProviderUsage): ToolLine | null {
     .sort((a, b) => b.usedPercent - a.usedPercent);
   const known = main.resetsIn && main.resetsIn !== "unknown" && main.resetsIn !== "n/a";
   return {
-    name: SHORT_NAMES[provider.source] ?? provider.name,
+    name: withAccount(SHORT_NAMES[provider.source] ?? provider.name, provider),
     pct: main.usedPercent,
     resets: known ? main.resetsIn : null,
     cadence: cadence(main.windowSecs),

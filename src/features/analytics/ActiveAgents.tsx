@@ -1,11 +1,12 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { ModelMark } from "../../components/icons";
+import { owns, withAccount } from "../../lib/accounts";
 import { createCopy, sessionFixPrompt } from "../../lib/fixPrompts";
 import { compact, modelName } from "../../lib/history";
 import { type SessionFlag, sessionFlags } from "../../lib/sessionFlags";
 import { displayTitle, loadNames, rename, sessionKey, storeNames } from "../../lib/sessionNames";
 import { burnShares, getActiveSessions, idleText, sessionsFor, TOOL_NAMES } from "../../lib/sessions";
-import type { ActiveSession, SourceId, Subagent } from "../../lib/types";
+import type { ActiveSession, ProviderUsage, SourceId, Subagent } from "../../lib/types";
 
 const SESSIONS_REFRESH_MS = 30_000;
 
@@ -16,11 +17,18 @@ const seriesColor = (source: string) => `var(--series-${source}, var(--tokai-acc
  * Sessions with activity in the last half hour. A flag chip copies a fix
  * prompt; Rename keeps a local name that wins over the tool's own.
  */
-export default function ActiveAgents(props: { source: SourceId; now: number }) {
+export default function ActiveAgents(props: {
+  source: SourceId;
+  /** A Claude account picked in the sidebar (its folder key), or null for every account. */
+  account: string | null;
+  now: number;
+  providers: ProviderUsage[];
+}) {
   const [read, setSessions] = createSignal<ActiveSession[] | null>(null);
   const sessions = () => {
     const all = read();
-    return all && sessionsFor(all, props.source);
+    const key = props.account;
+    return all && sessionsFor(all, props.source).filter((s) => key === null || (s.account ?? "") === key);
   };
   const [error, setError] = createSignal<string | null>(null);
   let loading = false;
@@ -113,7 +121,10 @@ export default function ActiveAgents(props: { source: SourceId; now: number }) {
                   <span class="agents__sub">
                     <span class="agents__badge">
                       <ModelMark source={s.source} />
-                      {sourceName(s.source)}
+                      {withAccount(
+                        sourceName(s.source),
+                        props.providers.find((p) => owns(p, s)),
+                      )}
                     </span>
                     <Show when={s.parentId}>
                       <span class="agents__badge" title={`Started by ${parentTitle(s)}`}>

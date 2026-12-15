@@ -11,7 +11,7 @@
 // 2. Theme tokens: no raw #hex colors in src/ outside tokens, themes, mocks and
 //    theme.ts. Legacy files keep a ceiling count in the ratchet that may only fall.
 // 3. Boundaries: HOME/USERPROFILE only through providers/paths.rs, no sqlite3
-//    binary, src/mocks/ imported only by src/lib/{usage,history,sessions,checkup,updates}.ts,
+//    binary, src/mocks/ imported only by src/lib/{usage,history,sessions,checkup,updates,claudeFolders}.ts,
 //    no eprintln! in Rust outside tests (log! instead).
 // 4. Suppressions: every Rust #[allow]/#[expect] carries `reason = "..."` (or a
 //    `// JUSTIFIED:` line above it); every biome-ignore states a reason after `:`.
@@ -29,6 +29,7 @@ const MOCK_IMPORTERS = new Set([
   "src/lib/sessions.ts",
   "src/lib/checkup.ts",
   "src/lib/updates.ts",
+  "src/lib/claudeFolders.ts",
 ]);
 const HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
 
@@ -122,7 +123,7 @@ function checkRust(path, text, errors) {
 function checkFrontend(path, text, errors) {
   if (!path.startsWith("src/mocks/") && !MOCK_IMPORTERS.has(path)) {
     if (/(from\s+|import\s*\(\s*)["'][^"']*\/mocks\//.test(text)) {
-      errors.push(`${path}: mock data stays behind src/lib/{usage,history,sessions,checkup,updates}.ts.`);
+      errors.push(`${path}: mock data stays behind src/lib/{usage,history,sessions,checkup,updates,claudeFolders}.ts.`);
     }
   }
   text.split("\n").forEach((line, i) => {

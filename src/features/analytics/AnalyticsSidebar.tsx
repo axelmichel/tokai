@@ -1,5 +1,6 @@
 import { createEffect, For, Show } from "solid-js";
 import { PinIcon } from "../../components/icons";
+import { accountLabel, accountOf, claudeEntries } from "../../lib/accounts";
 import { SOURCE_ORDER } from "../../lib/history";
 import { CARD_VIEWS, clickPin, pinnedFirst, type StartView, startView } from "../../lib/layout";
 import { presentSources } from "../../lib/presentSources";
@@ -21,6 +22,8 @@ type ProviderSource = Exclude<SourceId, "all">;
  */
 export default function AnalyticsSidebar(props: {
   source: SourceId;
+  /** A Claude account picked under Claude Code (its folder key), or null for every account. */
+  account: string | null;
   section: AnalyticsSection;
   /** The Analytics tab is open, so the current source and view are marked. */
   active: boolean;
@@ -29,7 +32,8 @@ export default function AnalyticsSidebar(props: {
   buckets: HourBucket[];
   /** Shown as a drawer (narrow windows only; wide ones always show the sidebar). */
   open: boolean;
-  onSource: (id: SourceId) => void;
+  /** `account` picks one Claude account. */
+  onSource: (id: SourceId, account?: string | null) => void;
   onSection: (id: AnalyticsSection) => void;
   /** Any pick goes to the Analytics tab; a tool that is not set up, to Sources for its setup step. */
   onTab: (tab: AnalyticsTab) => void;
@@ -47,6 +51,8 @@ export default function AnalyticsSidebar(props: {
     props.onPicked();
   };
   const present = () => presentSources(props.snapshot, props.buckets);
+  /** With several Claude accounts, each is listed under Claude Code. */
+  const accounts = () => claudeEntries(props.snapshot).filter((p) => p.status !== "not_set_up");
   const absent = () => SOURCE_ORDER.filter((s) => !present().includes(s));
   // An opened drawer takes the focus, so the keyboard lands in it.
   createEffect(() => {
@@ -65,10 +71,29 @@ export default function AnalyticsSidebar(props: {
           <div class="side__group-label">Sources</div>
           <For each={["all", ...present()] as SourceId[]}>
             {(id) => (
-              <button class={mark(props.source === id)} type="button" onClick={() => pick(() => props.onSource(id))}>
-                <span class={`side__dot ${id}`} />
-                {id === "all" ? "All Sources" : TOOL_NAMES[id as ProviderSource]}
-              </button>
+              <>
+                <button
+                  class={mark(props.source === id && props.account === null)}
+                  type="button"
+                  onClick={() => pick(() => props.onSource(id))}
+                >
+                  <span class={`side__dot ${id}`} />
+                  {id === "all" ? "All Sources" : TOOL_NAMES[id as ProviderSource]}
+                </button>
+                <Show when={id === "claude" && accounts().length > 1}>
+                  <For each={accounts()}>
+                    {(entry) => (
+                      <button
+                        class={`${mark(props.source === "claude" && props.account === accountOf(entry))} side__btn--account`}
+                        type="button"
+                        onClick={() => pick(() => props.onSource("claude", accountOf(entry)))}
+                      >
+                        {accountLabel(entry) || "default"}
+                      </button>
+                    )}
+                  </For>
+                </Show>
+              </>
             )}
           </For>
           <For each={absent()}>

@@ -19,7 +19,11 @@ const WEEK_MIN = 6 * 24 * HOUR;
 const WEEK_MAX = 8 * 24 * HOUR;
 
 export type Weekly = {
+  /** The provider id: two Claude accounts draw two limits. */
+  id: string;
   source: Source;
+  /** Claude Code: the account's folder key ("" for the default and other tools). */
+  account: string;
   name: string;
   limit: UsageLimit;
   /** Window start and end, unix seconds. */
@@ -58,13 +62,23 @@ export function weeklyOf(provider: ProviderUsage): Weekly | null {
         ));
   if (!limit?.resetsAt || !limit.windowSecs) return null;
   return {
-    source: provider.source,
+    ...entryOf(provider),
     name: provider.name,
     limit,
     start: limit.resetsAt - limit.windowSecs,
     end: limit.resetsAt,
     seenAt: provider.fetchedAt ?? null,
   };
+}
+
+/**
+ * Which entry a limit belongs to, and the tokens that count for it: a second
+ * Claude account (`claude-code@<key>`) counts only its own folder's tokens.
+ * As `accountOf` in accounts.ts, kept here so this file has no runtime imports.
+ */
+function entryOf(provider: ProviderUsage): { id: string; source: Source; account: string } {
+  const at = provider.id.startsWith("claude-code@") ? provider.id.indexOf("@") : -1;
+  return { id: provider.id, source: provider.source, account: at < 0 ? "" : provider.id.slice(at + 1) };
 }
 
 /** Money rows (on-demand spend, extra credits) are wallets, not windows to pace. */
@@ -85,7 +99,7 @@ export function liveLimits(provider: ProviderUsage): Weekly[] {
   return provider.limits
     .filter((l) => !isMoney(l) && l.resetsAt && l.windowSecs)
     .map((limit) => ({
-      source: provider.source,
+      ...entryOf(provider),
       name: provider.name,
       limit,
       start: (limit.resetsAt as number) - (limit.windowSecs as number),
@@ -114,11 +128,16 @@ function fresh(b: HourBucket): number {
   return b.input + b.output + b.cacheWrite;
 }
 
+/** Whether a bucket's tokens count for a source's (and Claude account's) limit. */
+function counts(b: HourBucket, source: Source, account: string): boolean {
+  return b.source === source && (b.account ?? "") === account;
+}
+
 /** Fresh tokens (input, output, cache writes) in hourly buckets that overlap [from, to]. */
-export function tokensBetween(buckets: HourBucket[], source: Source, from: number, to: number): number {
+export function tokensBetween(buckets: HourBucket[], source: Source, from: number, to: number, account = ""): number {
   let sum = 0;
   for (const b of buckets) {
-    if (b.source === source && b.hour + SLOT > from && b.hour < to) sum += fresh(b);
+    if (counts(b, source, account) && b.hour + SLOT > from && b.hour < to) sum += fresh(b);
   }
   return sum;
 }
@@ -130,13 +149,14 @@ export function recentRate(
   now: number,
   hours: number,
   notBefore: number,
+  account = "",
 ): { tokens: number; hours: number } {
   // Buckets are 15-minute slots: start at the slot holding `now - hours`, so "the last hour" spans
   // 60 to 75 minutes (it used to round to whole hours and could reach two).
   const slotStart = (t: number) => Math.floor(t / SLOT) * SLOT;
   const from = Math.max(slotStart(now - hours * HOUR), slotStart(notBefore));
   const span = Math.max((now - from) / HOUR, 1 / 6);
-  return { tokens: tokensBetween(buckets, source, from, now), hours: span };
+  return { tokens: tokensBetween(buckets, source, from, now, account), hours: span };
 }
 
 export type Burn = {
@@ -175,9 +195,9 @@ export function burnAverage(w: Weekly, now: number): Burn | null {
 /** The gauge's numbers, or null when there are no measured tokens to calibrate with. */
 export function burnNow(buckets: HourBucket[], w: Weekly, now: number): Burn | null {
   const used = w.limit.usedPercent;
-  const total = tokensBetween(buckets, w.source, w.start, now);
+  const total = tokensBetween(buckets, w.source, w.start, now, w.account);
   if (used <= 0 || total <= 0 || now >= w.end) return null;
-  const recent = recentRate(buckets, w.source, now, 1, w.start);
+  const recent = recentRate(buckets, w.source, now, 1, w.start, w.account);
   const tokensPerHour = recent.tokens / recent.hours;
   const ratePct = (used * tokensPerHour) / total;
   const hoursLeft = (w.end - now) / HOUR;
@@ -221,9 +241,9 @@ function finish(
 /** Weekly projection at the last 24 h's rate (the week's own length if it is younger). */
 export function projectWeekly(buckets: HourBucket[], w: Weekly, now: number): Projection | null {
   const used = w.limit.usedPercent;
-  const total = tokensBetween(buckets, w.source, w.start, now);
+  const total = tokensBetween(buckets, w.source, w.start, now, w.account);
   if (used <= 0 || total <= 0) return null;
-  const recent = recentRate(buckets, w.source, now, 24, w.start);
+  const recent = recentRate(buckets, w.source, now, 24, w.start, w.account);
   return finish(used, (used * recent.tokens) / total / recent.hours, now, w.end, "measured");
 }
 
@@ -246,7 +266,7 @@ export function projectLimit(
   if (weekly && weekly.limit === limit) {
     // Measured tokens decide, even when the last 24 h were idle (no run-out);
     // the meter's average stands in only when there are none.
-    const measured = tokensBetween(buckets, weekly.source, weekly.start, now) > 0;
+    const measured = tokensBetween(buckets, weekly.source, weekly.start, now, weekly.account) > 0;
     return measured ? projectWeekly(buckets, weekly, now) : projectAverage(limit, now);
   }
   return projectAverage(limit, now);
@@ -264,7 +284,7 @@ export function weeklyCurve(buckets: HourBucket[], w: Weekly, now: number): Curv
   // meter must not absorb the next window's tokens.
   const until = Math.min(now, w.end, w.seenAt ?? now);
   const mine = buckets
-    .filter((b) => b.source === w.source && b.hour + SLOT > w.start && b.hour < until && fresh(b) > 0)
+    .filter((b) => counts(b, w.source, w.account) && b.hour + SLOT > w.start && b.hour < until && fresh(b) > 0)
     .sort((a, b) => a.hour - b.hour);
   const total = mine.reduce((n, b) => n + fresh(b), 0);
   if (!total || used <= 0) return null;

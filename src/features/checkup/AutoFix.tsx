@@ -56,7 +56,8 @@ export default function AutoFix(props: { repairs: ConfigRepair[]; onClose: () =>
                   />
                   <span>
                     <span class="checkup__name">
-                      {TOOL_NAMES[r.tool]}: {r.label}
+                      {TOOL_NAMES[r.tool]}
+                      {r.accountLabel ? ` · ${r.accountLabel}` : ""}: {r.label}
                     </span>
                     <span class="checkup__detail">{r.detail}</span>
                   </span>

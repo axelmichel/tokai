@@ -15,6 +15,8 @@ type LiveCardProps = {
   now: number;
   /** The tool picked in the sidebar, or all. */
   source: SourceId;
+  /** A Claude account picked under it (its folder key), or null. */
+  account: string | null;
 };
 
 /** One card of the live picture of the plan: burn-rate gauge, weekly quota chart, active agents or agent peaks. */
@@ -39,7 +41,7 @@ export default function LiveCard(props: LiveCardProps) {
         />
       </Show>
       <Show when={props.card === "active-agents"}>
-        <ActiveAgents source={props.source} now={props.now} />
+        <ActiveAgents source={props.source} account={props.account} now={props.now} providers={props.providers} />
       </Show>
       <Show when={props.card === "agent-peaks"}>
         <AgentPeaks activity={props.history?.activity ?? []} now={nowSecs()} />

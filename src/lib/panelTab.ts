@@ -14,3 +14,11 @@ export function panelTabSignal(): Signal<SourceId> {
   tab ??= createSignal<SourceId>(pinnedPanelTab());
   return tab;
 }
+
+let claudeAccount: Signal<string> | null = null;
+
+/** Which Claude account the Claude tab shows: its provider id, or "" for the first. */
+export function claudeAccountSignal(): Signal<string> {
+  claudeAccount ??= createSignal("");
+  return claudeAccount;
+}

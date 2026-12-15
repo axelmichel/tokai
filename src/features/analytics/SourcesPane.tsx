@@ -1,6 +1,7 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 import InfoTip from "../../components/InfoTip";
 import { ModelMark } from "../../components/icons";
+import { accountOf, claudeView, withAccount } from "../../lib/accounts";
 import { consoleKeyHint } from "../../lib/consoleKey";
 import { SOURCE_ORDER } from "../../lib/history";
 import type { ProviderUsage, SourceId, UsageHistory, UsageSnapshot } from "../../lib/types";
@@ -157,13 +158,21 @@ export default function SourcesPane(props: {
   // Claude describes its seat on the account, not the provider row.
   const planText = (id: ProviderSource, provider: ProviderUsage | undefined) => {
     if (id === "claude") {
-      const { mode, planLabel } = props.snapshot.account;
+      const { mode, planLabel } = claudeView(props.snapshot, provider).account;
       if (mode === "unknown" || !planLabel) return "–";
       const type = mode === "api" ? "API" : mode[0].toUpperCase() + mode.slice(1);
       return planLabel === type ? type : `${type} · ${planLabel}`;
     }
     return provider?.accountType ? `${provider.accountType} · ${provider.plan}` : "–";
   };
+
+  /** One card per tool; with several Claude accounts, one per account. */
+  type Entry = { id: ProviderSource; provider: ProviderUsage | undefined };
+  const entries = (): Entry[] =>
+    SOURCE_ORDER.flatMap((id): Entry[] => {
+      const list = props.snapshot.providers.filter((p) => p.source === id);
+      return list.length > 1 ? list.map((provider) => ({ id, provider })) : [{ id, provider: undefined }];
+    });
 
   return (
     <div class="sources-pane">
@@ -192,16 +201,18 @@ export default function SourcesPane(props: {
         </p>
       </Show>
 
-      <For each={SOURCE_ORDER}>
-        {(id) => {
-          const provider = () => props.snapshot.providers.find((p) => p.source === id);
-          const status = () => sourceStatus(props.snapshot, id);
+      <For each={entries()}>
+        {({ id, provider: entry }) => {
+          const provider = () => entry ?? props.snapshot.providers.find((p) => p.source === id);
+          const status = () => (entry ? (entry.status ?? "connected") : sourceStatus(props.snapshot, id));
           const hist = () => props.history?.sources.find((s) => s.source === id);
+          // A second Claude account reads its own folder (`claudeAccounts[].folder`).
+          const folder = () => (entry && accountOf(entry) ? claudeView(props.snapshot, entry).folder : null);
           return (
             <section class="card source-card">
               <div class="limits__head">
                 <ModelMark source={id} />
-                <span class="limits__name">{NAMES[id]}</span>
+                <span class="limits__name">{withAccount(NAMES[id], entry)}</span>
                 <span class={`source-card__status is-${status()}`}>
                   {STATUS[status()].label}
                   <InfoTip text={STATUS[status()].tip} label={`About ${STATUS[status()].label}`} />
@@ -251,7 +262,7 @@ export default function SourcesPane(props: {
                     Token history <InfoTip text={TIPS.history} label="About Token history" />
                   </dt>
                   <dd>
-                    {HISTORY_FROM[id][os]}
+                    {folder() ? `Session transcripts in ${folder()}/projects` : HISTORY_FROM[id][os]}
                     <span class="source-card__sub">{hist() ? hist()!.note : "Read when Analytics opens"}</span>
                   </dd>
 
@@ -259,7 +270,13 @@ export default function SourcesPane(props: {
                     Sign-in <InfoTip text={TIPS.signIn} label="About Sign-in" />
                   </dt>
                   <dd>
-                    <code>{SIGN_IN[id][os]}</code>
+                    <code>
+                      {folder()
+                        ? os === "mac"
+                          ? `Keychain item “Claude Code-credentials-${accountOf(entry!)}”`
+                          : `${folder()}/.credentials.json`
+                        : SIGN_IN[id][os]}
+                    </code>
                     <span class="source-card__sub">Read-only</span>
                   </dd>
 

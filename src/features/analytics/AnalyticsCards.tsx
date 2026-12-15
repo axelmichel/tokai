@@ -26,6 +26,8 @@ export type CardData = {
   cols: Accessor<Column[]>;
   shownSources: Accessor<ProviderSource[]>;
   source: Accessor<SourceId>;
+  /** A Claude account picked in the sidebar (its folder key), or null. */
+  account: Accessor<string | null>;
   shares: Accessor<{ source: ProviderSource; tokens: number }[]>;
   grid: Accessor<ReturnType<typeof weekGrid>>;
   providers: Accessor<ProviderUsage[]>;
@@ -117,7 +119,16 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
         </div>
       );
     default:
-      return <LiveCard card={card} providers={d.providers()} history={d.history()} now={d.now()} source={d.source()} />;
+      return (
+        <LiveCard
+          card={card}
+          providers={d.providers()}
+          history={d.history()}
+          now={d.now()}
+          source={d.source()}
+          account={d.account()}
+        />
+      );
   }
 }
 

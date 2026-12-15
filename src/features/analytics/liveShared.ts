@@ -119,4 +119,4 @@ export function offChartText(limits: Weekly[]): string {
 
 /** "Codex", or "Cursor · Grok Bot weekly" when a tool's limits are drawn one by one. */
 export const limitName = (w: Weekly) => (w.meterOnly ? `${w.name} · ${w.limit.label}` : w.name);
-export const limitKey = (w: Weekly) => `${w.source}:${w.limit.label}`;
+export const limitKey = (w: Weekly) => `${w.id}:${w.limit.label}`;
