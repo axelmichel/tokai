@@ -6,6 +6,7 @@
 use tauri::{AppHandle, Emitter};
 
 use crate::alerts::{self, AlertSettings};
+use crate::providers::claude::folders::FolderRow as ClaudeFolderRow;
 use crate::providers::{self, UsageSnapshot};
 use crate::window;
 
@@ -229,6 +230,24 @@ pub(crate) fn save_console_key(key: String) -> Result<String, String> {
 #[tauri::command]
 pub(crate) fn remove_console_key() -> Result<(), String> {
     providers::claude::console_cost::remove_key()
+}
+
+/// Every Claude Code folder Tokai found or was given, for Settings.
+#[tauri::command]
+pub(crate) async fn get_claude_folders() -> Result<Vec<ClaudeFolderRow>, String> {
+    tauri::async_runtime::spawn_blocking(providers::claude::folders::rows)
+        .await
+        .map_err(|e| format!("reading Claude Code folders failed: {e}"))
+}
+
+/// Saves which Claude Code folders to add, hide and name; returns the new list.
+#[tauri::command]
+pub(crate) async fn set_claude_folders(
+    prefs: providers::claude::folders::ClaudeFolders,
+) -> Result<Vec<ClaudeFolderRow>, String> {
+    tauri::async_runtime::spawn_blocking(move || providers::claude::folders::save(&prefs))
+        .await
+        .map_err(|e| format!("saving Claude Code folders failed: {e}"))?
 }
 
 #[tauri::command]

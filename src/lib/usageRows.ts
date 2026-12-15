@@ -1,3 +1,4 @@
+import { pendingFor, sourceOfId } from "./accounts";
 import type { ProviderUsage, UsageSnapshot } from "./types";
 
 /** Value rows (no cap, no bar) sit in a bottom section; limit resets close it. */
@@ -43,7 +44,7 @@ export function sourceStatus(
   snapshot: Pick<UsageSnapshot, "providers" | "pending">,
   source: string,
 ): "connected" | "not_set_up" | "error" | "checking" {
-  if (snapshot.pending?.includes(source)) return "checking";
+  if (pendingFor(snapshot, source)) return "checking";
   const p = snapshot.providers.find((x) => x.source === source);
   if (p) return p.status ?? "connected";
   // One missing from a loaded snapshot was never set up.
@@ -60,15 +61,24 @@ const hasFigures = (p: ProviderUsage) => p.limits.length > 0 || (p.info?.length 
 export function keepLastFigures(prev: UsageSnapshot, next: UsageSnapshot): UsageSnapshot {
   const providers = next.providers.map((p) => {
     if (p.status !== "error" || hasFigures(p)) return p;
-    const old = prev.providers.find((o) => o.source === p.source && o.status !== "not_set_up" && hasFigures(o));
+    // Claude accounts by id; other tools have one entry, whose id may differ between a read and an error row.
+    const same = (o: ProviderUsage) => o.id === p.id || (p.source !== "claude" && o.source === p.source);
+    const old = prev.providers.find((o) => same(o) && o.status !== "not_set_up" && hasFigures(o));
     return old ? { ...old, status: "error" as const, note: p.note } : p;
   });
-  // Claude's figures also fill the hero ring, the account chips and its model rows.
-  const claudeKept = providers.some((p, i) => p.source === "claude" && p !== next.providers[i]);
-  if (!claudeKept) return { ...next, providers };
+  const kept = new Set(providers.filter((p, i) => p !== next.providers[i]).map((p) => p.id));
+  // A Claude account's figures also fill its hero ring, account chips and model rows.
+  const claudeAccounts = next.claudeAccounts?.map((view) => {
+    const old = kept.has(view.provider) && prev.claudeAccounts?.find((v) => v.provider === view.provider);
+    return old ? { ...old, account: { ...old.account, planModeNote: view.account.planModeNote } } : view;
+  });
+  const first = next.providers.find((p) => p.source === "claude");
+  if (!first || !kept.has(first.id)) return { ...next, providers, claudeAccounts };
+  // The first account also fills the top-level hero (the All tab, older readers).
   return {
     ...next,
     providers,
+    claudeAccounts,
     kpis: prev.kpis,
     account: { ...prev.account, planModeNote: next.account.planModeNote },
     models: [...prev.models.filter((m) => m.source === "claude"), ...next.models.filter((m) => m.source !== "claude")],
@@ -78,14 +88,14 @@ export function keepLastFigures(prev: UsageSnapshot, next: UsageSnapshot): Usage
 /** A refresh that ran out of time: rows already shown stay, tools still checking are marked failed. */
 export function expirePending(snapshot: UsageSnapshot, note: string): UsageSnapshot {
   const late = (snapshot.pending ?? [])
-    .filter((source) => !snapshot.providers.some((p) => p.source === source))
+    .filter((id) => !snapshot.providers.some((p) => p.id === id))
     .map(
-      (source): ProviderUsage => ({
-        id: source,
-        name: source,
+      (id): ProviderUsage => ({
+        id,
+        name: sourceOfId(id),
         symbol: "",
         plan: "",
-        source: source as ProviderUsage["source"],
+        source: sourceOfId(id) as ProviderUsage["source"],
         limits: [],
         confidence: "unavailable",
         status: "error",
@@ -126,7 +136,7 @@ export function resetCaption(resetsIn: string | null | undefined): string | null
 
 /** Why a tool's tab has no figures yet: still checked (a pinned tab opens early), still loading, or not signed in. */
 export function noFiguresNote(snapshot: UsageSnapshot, source: string, name: string, signIn: string): string {
-  if (snapshot.pending?.includes(source)) return `Checking ${name}…`;
+  if (pendingFor(snapshot, source)) return `Checking ${name}…`;
   // Nothing collected: still loading, or the whole refresh failed.
   return snapshot.providers.length === 0 ? snapshot.account.planModeNote : signIn;
 }

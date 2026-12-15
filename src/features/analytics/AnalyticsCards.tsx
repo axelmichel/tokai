@@ -9,6 +9,7 @@ import {
   type weekGrid,
 } from "../../lib/history";
 import { CARD_TITLES, type CardId, type Lane } from "../../lib/layout";
+import type { Series } from "../../lib/series";
 import type { AnalyticsSection, ProviderUsage, SourceId, UsageHistory } from "../../lib/types";
 import "../../styles/layout.css";
 import { ColumnChart, Heatmap, ModelsTable, ShareBar } from "./Charts";
@@ -16,17 +17,18 @@ import { type CardDragHost, startCardDrag } from "./cardDrag";
 import { LimitsList } from "./LimitsList";
 import LiveCard from "./LiveView";
 
-type ProviderSource = Exclude<SourceId, "all">;
-
 export type CardData = {
   range: Accessor<RangeKey>;
   rangeText: Accessor<string>;
   totals: Accessor<ReturnType<typeof sum>>;
   models: Accessor<ModelRow[]>;
   cols: Accessor<Column[]>;
-  shownSources: Accessor<ProviderSource[]>;
+  /** The series the token charts split by: tools, and each Claude account when there are several. */
+  shownSources: Accessor<Series[]>;
   source: Accessor<SourceId>;
-  shares: Accessor<{ source: ProviderSource; tokens: number }[]>;
+  /** A Claude account picked in the sidebar (its folder key), or null. */
+  account: Accessor<string | null>;
+  shares: Accessor<{ series: Series; tokens: number }[]>;
   grid: Accessor<ReturnType<typeof weekGrid>>;
   providers: Accessor<ProviderUsage[]>;
   history: Accessor<UsageHistory | null>;
@@ -77,7 +79,7 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
       return (
         <section class="card">
           <h2 class="card__title">Top models</h2>
-          <ModelsTable rows={d.models().slice(0, 6)} total={d.totals().tokens} compactView />
+          <ModelsTable rows={d.models().slice(0, 6)} total={d.totals().tokens} series={d.shownSources()} compactView />
         </section>
       );
     case "heatmap":
@@ -98,7 +100,7 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
       return (
         <section class="card">
           <h2 class="card__title">Models, {d.rangeText()}</h2>
-          <ModelsTable rows={d.models()} total={d.totals().tokens} />
+          <ModelsTable rows={d.models()} total={d.totals().tokens} series={d.shownSources()} />
         </section>
       );
     case "limits":
@@ -117,7 +119,16 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
         </div>
       );
     default:
-      return <LiveCard card={card} providers={d.providers()} history={d.history()} now={d.now()} source={d.source()} />;
+      return (
+        <LiveCard
+          card={card}
+          providers={d.providers()}
+          history={d.history()}
+          now={d.now()}
+          source={d.source()}
+          account={d.account()}
+        />
+      );
   }
 }
 

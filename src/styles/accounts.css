@@ -1,0 +1,70 @@
+/* Several Claude accounts: the Claude tab's account picker and account labels. */
+
+.account-switch {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--tokai-border-soft);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.account-switch__item {
+  min-width: 0;
+  max-width: 96px;
+  height: 18px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tokai-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.account-switch__item:hover {
+  color: var(--tokai-fg);
+}
+
+.account-switch__item.is-active {
+  background: var(--series-claude);
+  color: var(--tokai-bg);
+}
+
+/* "work" after a tool's name on cards and rows. */
+.account-label {
+  margin-left: 6px;
+  color: var(--tokai-muted);
+  font-weight: 500;
+}
+
+/* Analytics sidebar: a Claude account under Claude Code. */
+.side__btn--account {
+  padding-left: 30px;
+  font-size: 12px;
+}
+
+/* Settings → Claude Code accounts: the name fields line up whatever the folder's length. */
+.claude-folder .setting__text {
+  flex: 1 1 auto;
+}
+
+/* Token charts: a further Claude account keeps Claude's color in another shade. */
+.series-claude.series-alt-1 {
+  background: color-mix(in srgb, var(--series-claude) 55%, var(--tokai-fg));
+}
+
+.series-claude.series-alt-2 {
+  background: color-mix(in srgb, var(--series-claude) 55%, var(--tokai-bg));
+}
+
+.series-claude.series-alt-3 {
+  background: color-mix(in srgb, var(--series-claude) 30%, var(--tokai-fg));
+}

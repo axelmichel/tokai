@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { ModelMark } from "../../components/icons";
+import { withAccount } from "../../lib/accounts";
 import { projectLimit, runOutText } from "../../lib/burn";
 import { limitPace } from "../../lib/limitPace";
 import { TOOL_NAMES } from "../../lib/sessions";
@@ -28,7 +29,7 @@ export function LimitsList(props: { providers: ProviderUsage[]; buckets?: HourBu
           <div class="limits__provider">
             <div class="limits__head">
               <ModelMark source={provider.source} />
-              <span class="limits__name">{NAMES[provider.source]}</span>
+              <span class="limits__name">{withAccount(NAMES[provider.source], provider)}</span>
               <Show when={provider.plan && provider.plan !== "Unavailable"}>
                 <span class="limits__plan">{provider.plan}</span>
               </Show>

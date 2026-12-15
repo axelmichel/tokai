@@ -212,15 +212,15 @@ let sentRequest = "";
 function showTrayRings(snapshot: UsageSnapshot, themeId: string): void {
   const prefs = trayPrefs();
   const rings = prefs.rings ? trayRings(snapshot, prefs.hidden, Date.now() / 1000) : [];
-  const pictures = new Map(rings.map((ring) => [ring.source as string, pictureOf(ring, themeId)]));
-  const request = JSON.stringify(rings.map((ring) => [pictures.get(ring.source), ring.lines, ring.tip]));
+  const pictures = new Map(rings.map((ring) => [ring.id, pictureOf(ring, themeId)]));
+  const request = JSON.stringify(rings.map((ring) => [pictures.get(ring.id), ring.lines, ring.tip]));
   if (request === sentRequest) return;
   const send = (all: boolean) =>
     setTrayRings(
       rings.map((ring) => {
-        const same = !all && sentPictures.get(ring.source) === pictures.get(ring.source);
+        const same = !all && sentPictures.get(ring.id) === pictures.get(ring.id);
         const picture = same ? { rgba: null, size: ringSize() } : ringPixels(ring, themeId);
-        return { id: ring.source, ...picture, lines: ring.lines, tip: ring.tip };
+        return { id: ring.id, ...picture, lines: ring.lines, tip: ring.tip };
       }),
     );
   void send(false)

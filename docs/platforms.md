@@ -5,23 +5,26 @@ Tokai does not sign in to anything itself. It reads the sign-in each tool alread
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | **Claude Code** | `~/.claude/.credentials.json` | Keychain item `Claude Code-credentials` (asks once) | `%USERPROFILE%\.claude\.credentials.json` |
-| Claude plan / API hints | `~/.claude.json` | `~/.claude.json` | `%USERPROFILE%\.claude.json` |
+| Claude Code, another config folder | `<folder>/.credentials.json` | Keychain item `Claude Code-credentials-<key>` (asks once) | `<folder>\.credentials.json` |
+| Claude plan / API hints | `~/.claude.json` (another folder: `<folder>/.claude.json`) | same | `%USERPROFILE%\.claude.json` |
 | **Codex** | `~/.codex/auth.json` | `~/.codex/auth.json` | `%USERPROFILE%\.codex\auth.json` |
 | Codex in keyring mode | Secret Service `Codex Auth` | Keychain `Codex Auth` (asks once) | Credential Manager `Codex Auth` |
 | Codex fallback | `~/.codex/sessions/**/rollout-*.jsonl` | same | same |
 | **Cursor** | `~/.config/Cursor/User/globalStorage/state.vscdb` | `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` | `%APPDATA%\Cursor\User\globalStorage\state.vscdb` |
 | **OpenCode** (Go meters) | `~/.local/share/opencode/auth.json` (`opencode-go` key), or `OPENCODE_API_KEY` | same | `%USERPROFILE%\.local\share\opencode\auth.json` |
 | **Antigravity** (agy meters) | none: runs `agy -p /usage` (agy's own sign-in; `agy` on `PATH`, else `~/.local/bin/agy`) | same | same |
-| Claude Code token history | `~/.claude/projects/**/*.jsonl` (also `~/.config/claude/projects`, `CLAUDE_CONFIG_DIR`) | same | `%USERPROFILE%\.claude\projects` |
+| Claude Code token history | `~/.claude/projects/**/*.jsonl` (also `~/.config/claude/projects`), and `<folder>/projects` of every other config folder | same | `%USERPROFILE%\.claude\projects` |
 | Codex token history | `~/.codex/sessions/**/*.jsonl` | same | `%USERPROFILE%\.codex\sessions` |
 | Cursor token history | usage events from cursor.com (signed-in session) | same | same |
 | OpenCode token history | `~/.local/share/opencode/opencode.db` (SQLite, read-only) | same | `%USERPROFILE%\.local\share\opencode\opencode.db` |
 | Antigravity token history | `~/.gemini/antigravity-cli/conversations/*.db` (SQLite, read-only) | same | `%USERPROFILE%\.gemini\antigravity-cli\conversations` |
-| Claude Code settings (Checkup reads, Auto Fix writes) | `~/.claude/settings.json` (else `~/.config/claude/settings.json`, or `CLAUDE_CONFIG_DIR`) | same | `%USERPROFILE%\.claude\settings.json` |
-| Claude Code memory indexes (Checkup) | `~/.claude/projects/*/memory/MEMORY.md` | same | `%USERPROFILE%\.claude\projects\*\memory\MEMORY.md` |
+| Claude Code settings (Checkup reads, Auto Fix writes) | `~/.claude/settings.json` (else `~/.config/claude/settings.json`), and `<folder>/settings.json` of every other config folder | same | `%USERPROFILE%\.claude\settings.json` |
+| Claude Code memory indexes (Checkup) | `~/.claude/projects/*/memory/MEMORY.md`, and the same under every other config folder | same | `%USERPROFILE%\.claude\projects\*\memory\MEMORY.md` |
 | Codex settings (Checkup reads, Auto Fix writes) | `~/.codex/config.toml` | same | `%USERPROFILE%\.codex\config.toml` |
 | Omarchy theme (Settings → Theme → Omarchy) | `~/.local/state/omarchy/current/theme/colors.toml` and `current/theme.name` (watched, read-only) | none | none |
 | Tokai's own cache | `~/.cache/tokai` | `~/Library/Caches/tokai` | `%LOCALAPPDATA%\tokai` |
+
+**Several Claude accounts.** Each Claude Code config folder is one account: `~/.claude`, the folder `CLAUDE_CONFIG_DIR` names when Tokai starts, every `~/.claude-*` folder that holds a `.claude.json` or `projects`, and the folders added under Settings → Claude Code accounts (kept in `claude-accounts.json` in Tokai's config folder). `<key>` is the first 8 hex digits of the SHA-256 of the folder path, the suffix Claude Code itself gives the Keychain item. Two folders signed in to the same account show as one entry. See [claude-accounts.md](claude-accounts.md#several-claude-accounts).
 
 `CODEX_HOME` overrides the Codex folder on every OS. On Omarchy, when another Codex account is active, Tokai reads Codex's sign-in from that account's folder (`~/.local/state/omarchy/agents/accounts/codex/<id>/auth.json`; see [codex-accounts.md](codex-accounts.md)). `OPENCODE_DATA_DIR` overrides OpenCode's data folder (else `XDG_DATA_HOME/opencode`), and `AGY_HOME` overrides `~/.gemini/antigravity-cli`.
 

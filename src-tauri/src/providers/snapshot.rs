@@ -207,6 +207,23 @@ pub(crate) struct HeatDay {
     pub intensity: f64,
 }
 
+/// One Claude account (one Claude Code config folder): what its tab shows.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ClaudeAccountView {
+    /// The `ProviderUsage.id` of its entry.
+    pub provider: String,
+    /// "" for the default folder, else its key (the same on history buckets and sessions).
+    pub key: String,
+    /// The folder's name, or the user's name for it.
+    pub label: String,
+    /// The config folder, with the home folder shown as `~`.
+    pub folder: String,
+    pub account: AccountInfo,
+    pub kpis: PanelKpis,
+    pub models: Vec<ModelUsage>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UsageSnapshot {
@@ -214,8 +231,12 @@ pub(crate) struct UsageSnapshot {
     #[serde(default)]
     pub pending: Vec<String>,
     pub updated_at: String,
+    /// The first Claude account's; every account's own is in `claude_accounts`.
     pub account: AccountInfo,
     pub kpis: PanelKpis,
+    /// Every Claude account, in panel order.
+    #[serde(default)]
+    pub claude_accounts: Vec<ClaudeAccountView>,
     pub models: Vec<ModelUsage>,
     pub providers: Vec<ProviderUsage>,
     pub sources: Vec<SourceSlice>,

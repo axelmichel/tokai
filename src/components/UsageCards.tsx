@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { claudeIdentity, claudeView, pendingFor, withAccount } from "../lib/accounts";
 import type { ProviderUsage, SourceId, UsageLimit, UsageSnapshot } from "../lib/types";
 import { API_SEPARATE, bottomRows, staleLabel, unavailableNote } from "../lib/usageRows";
 import { usageTone } from "../lib/usageTone";
@@ -12,7 +13,10 @@ type ProviderSource = Exclude<SourceId, "all">;
 export type CardIdentity = { type: string | null; option: string | null };
 
 type Card = {
+  /** The provider id (one card per Claude account), or the source for a tool not collected. */
+  key: string;
   source: ProviderSource;
+  provider: ProviderUsage | undefined;
   name: string;
   identity: CardIdentity;
   limits: UsageLimit[];
@@ -69,61 +73,65 @@ function providerIdentity(provider: ProviderUsage | undefined): CardIdentity {
   };
 }
 
+/** One entry's card: a tool, or one Claude account. */
+function cardOf(snapshot: UsageSnapshot, source: ProviderSource, tool: string, provider?: ProviderUsage): Card {
+  const name = withAccount(tool, provider);
+  const view = source === "claude" ? claudeView(snapshot, provider) : null;
+  const limits = provider?.limits ?? [];
+  const info = bottomRows(provider?.info ?? []);
+  const claudeApi = view?.account.pockets.includes("api")
+    ? { used: view.kpis.apiUsedPercent, detail: view.kpis.apiDetail ?? API_SEPARATE }
+    : null;
+  const api = view ? claudeApi : provider?.hasApi ? { used: null, detail: API_SEPARATE } : null;
+  // A provider missing from a loaded snapshot was never collected: treat it as not set up.
+  const status = provider?.status ?? (provider ? "connected" : "not_set_up");
+  const reason = provider?.note?.trim() || (view?.account.planModeNote ?? "");
+  // A failed read that kept the last figures still says why it failed.
+  const note = (limits.length || info.length) && status !== "error" ? null : unavailableNote(name, status, reason);
+  return {
+    key: provider?.id ?? source,
+    source,
+    provider,
+    name,
+    identity: view ? claudeIdentity(view.account) : providerIdentity(provider),
+    limits,
+    api,
+    info,
+    note,
+    stale: staleLabel(provider?.fetchedAt, Date.now(), status === "error"),
+    status,
+    reason,
+    checking: provider ? (snapshot.pending ?? []).includes(provider.id) : pendingFor(snapshot, source),
+  };
+}
+
 /**
  * The All tab: one card per provider, every limit on one line (label, bar,
  * percent, reset). Counts and balances with no cap show as values.
  */
 export default function UsageCards(props: {
   snapshot: UsageSnapshot;
-  claudeIdentity: CardIdentity;
   /** First launch: a welcome line while every tool is checked, then which tools were found. */
   firstRun: boolean;
   /** Set while the figures are a previous launch's: when they were saved. */
   savedAt: number | null;
   refreshFailed: boolean;
-  onOpen: (source: ProviderSource) => void;
+  /** `entry` is the provider id, so a Claude account's card opens that account. */
+  onOpen: (source: ProviderSource, entry?: string) => void;
   onOpenAnalytics: () => void;
 }) {
   const pending = () => props.snapshot.pending ?? [];
   const useFirst = createUseFirst(props);
   const loading = () => props.snapshot.providers.length === 0 && pending().length === 0;
 
+  // One card per entry: each Claude account (config folder) has its own.
   const cards = createMemo((): Card[] =>
-    ORDER.map(({ source, name }) => {
-      const provider = props.snapshot.providers.find((p) => p.source === source);
-      const identity = source === "claude" ? props.claudeIdentity : providerIdentity(provider);
-      const limits = provider?.limits ?? [];
-      const info = bottomRows(provider?.info ?? []);
-      const k = props.snapshot.kpis;
-      const api =
-        source === "claude"
-          ? props.snapshot.account.pockets.includes("api")
-            ? { used: k.apiUsedPercent, detail: k.apiDetail ?? API_SEPARATE }
-            : null
-          : provider?.hasApi
-            ? { used: null, detail: API_SEPARATE }
-            : null;
-      // A provider missing from a loaded snapshot was never collected: treat it as not set up.
-      const status = provider?.status ?? (provider ? "connected" : "not_set_up");
-      const reason = provider?.note?.trim() || (source === "claude" ? props.snapshot.account.planModeNote : "");
-      // A failed read that kept the last figures still says why it failed.
-      const note = (limits.length || info.length) && status !== "error" ? null : unavailableNote(name, status, reason);
-      return {
-        source,
-        name,
-        identity,
-        limits,
-        api,
-        info,
-        note,
-        stale: staleLabel(provider?.fetchedAt, Date.now(), status === "error"),
-        status,
-        reason,
-        checking: pending().includes(source),
-      };
+    ORDER.flatMap(({ source, name }) => {
+      const entries = props.snapshot.providers.filter((p) => p.source === source);
+      return (entries.length ? entries : [undefined]).map((provider) => cardOf(props.snapshot, source, name, provider));
     }),
   );
-  const cardFor = (source: ProviderSource) => cards().find((card) => card.source === source)!;
+  const cardFor = (key: string) => cards().find((card) => card.key === key)!;
 
   /** Tools that are set up, working or failing. */
   const found = () => cards().filter((card) => !card.checking && card.status !== "not_set_up");
@@ -132,11 +140,11 @@ export default function UsageCards(props: {
   // drops out (Analytics → Sources keeps its setup step). Sources (not card
   // objects) key the list, so a card's element survives refreshes and
   // reveals itself once.
-  const visible = createMemo((): ProviderSource[] => {
+  const visible = createMemo((): string[] => {
     if (!pending().length && !found().length) return [];
     return cards()
       .filter((card) => card.checking || card.status !== "not_set_up")
-      .map((card) => card.source);
+      .map((card) => card.key);
   });
 
   // The list scrolls without a scrollbar; a fade at the bottom says there is more.
@@ -171,7 +179,7 @@ export default function UsageCards(props: {
     if (pending().length) {
       return "Welcome. Tokai is looking for Claude Code, Codex, Cursor, OpenCode and Antigravity on this computer. It only reads what they already store.";
     }
-    const names = found().map((card) => TOOL_NAMES[card.source]);
+    const names = found().map((card) => withAccount(TOOL_NAMES[card.source], card.provider));
     const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
     return `Found ${list}.`;
   };
@@ -187,22 +195,25 @@ export default function UsageCards(props: {
         <UseFirstHint hint={useFirst()} onOpenAnalytics={props.onOpenAnalytics} />
         <div class={`usage-cards${moreBelow() ? " has-more" : ""}`} data-no-drag ref={watchScroll}>
           <For each={useFirst().arrange(visible())}>
-            {(source) => {
-              const card = () => cardFor(source);
+            {(key) => {
+              const card = () => cardFor(key);
               return (
                 <section class={`usage-card${props.savedAt !== null ? " is-saved" : ""}`}>
                   <button
                     type="button"
                     class="usage-card__head"
-                    data-first={useFirst().first?.source === source}
+                    data-first={useFirst().first?.id === key}
                     title={`Open the ${card().name} tab`}
-                    onClick={() => props.onOpen(card().source)}
+                    onClick={() => props.onOpen(card().source, card().provider?.id)}
                   >
                     <span class="usage-card__name">{card().name}</span>
-                    <ToolWarning provider={props.snapshot.providers.find((p) => p.source === source)} />
+                    <ToolWarning provider={card().provider} />
                     <ModelMark source={card().source} />
                   </button>
-                  <Show when={!card().checking} fallback={<CheckingBody name={TOOL_NAMES[source]} />}>
+                  <Show
+                    when={!card().checking}
+                    fallback={<CheckingBody name={withAccount(TOOL_NAMES[card().source], card().provider)} />}
+                  >
                     <div class={`usage-card__body${props.firstRun ? " usage-card__body--reveal" : ""}`}>
                       <Show when={card().identity.type || card().identity.option || card().stale}>
                         <div class="usage-card__account">

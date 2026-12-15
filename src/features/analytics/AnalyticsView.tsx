@@ -25,7 +25,7 @@ import {
   storeLayout,
 } from "../../lib/layout";
 import "../../styles/attention.css";
-import { legendSources, sourceShares } from "../../lib/presentSources";
+import { chartSeries, seriesShares } from "../../lib/series";
 import { TOOL_NAMES } from "../../lib/sessions";
 import type { Appearance } from "../../lib/theme";
 import type { AnalyticsSection, AnalyticsTab, SourceId, UsageHistory, UsageSnapshot } from "../../lib/types";
@@ -35,6 +35,7 @@ import SettingsPane from "../settings/SettingsPane";
 import { Board, type CardData, cardFor } from "./AnalyticsCards";
 import AnalyticsFooter from "./AnalyticsFooter";
 import AnalyticsSidebar from "./AnalyticsSidebar";
+import { createSourcePick } from "./accountPick";
 import { EditLayoutButton, LayoutBar, RangePicker } from "./HeaderControls";
 import SourcesPane from "./SourcesPane";
 import { createSidebarDrawer, SidebarMenuButton } from "./sidebarDrawer";
@@ -68,7 +69,7 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
     previewTab === "checkup" || previewTab === "sources" || previewTab === "settings" ? previewTab : start.tab,
   );
   const onAnalytics = () => tab() === "analytics";
-  const [source, setSource] = createSignal<SourceId>("all");
+  const { source, account, pick: pickSource, matches: ofAccount, shows } = createSourcePick();
   // Browser preview only: `?section=models` or `?section=limits` opens that view.
   const previewSection = new URLSearchParams(window.location.search).get("section");
   const [section, setSection] = createSignal<AnalyticsSection>(
@@ -133,16 +134,14 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
     });
   });
 
-  const slice = createMemo(() => inRange(history()?.buckets ?? [], range(), source()));
+  const slice = createMemo(() => inRange(history()?.buckets ?? [], range(), source()).filter(ofAccount));
   const totals = createMemo(() => sum(slice()));
   const cols = createMemo(() => columns(slice(), range()));
   const models = createMemo(() => byModel(slice()));
   const grid = createMemo(() => weekGrid(slice()));
-  const shares = createMemo(() => sourceShares(slice()));
-  const providers = createMemo(() =>
-    props.snapshot.providers.filter((p) => (source() === "all" || p.source === source()) && p.status !== "not_set_up"),
-  );
-  const shownSources = createMemo(() => legendSources(props.snapshot, slice(), source()));
+  const providers = createMemo(() => props.snapshot.providers.filter(shows));
+  const shownSources = createMemo(() => chartSeries(props.snapshot, slice(), source(), account()));
+  const shares = createMemo(() => seriesShares(slice(), shownSources()));
   const rangeText = () => (range() === "today" ? "today" : range() === "7d" ? "last 7 days" : "last 30 days");
 
   const cardData: CardData = {
@@ -153,6 +152,7 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
     cols,
     shownSources,
     source,
+    account,
     shares,
     grid,
     providers,
@@ -196,12 +196,13 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
       <div class="analytics__shell">
         <AnalyticsSidebar
           source={source()}
+          account={account()}
           section={section()}
           active={onAnalytics()}
           snapshot={props.snapshot}
           buckets={history()?.buckets ?? []}
           open={drawer.open()}
-          onSource={setSource}
+          onSource={pickSource}
           onSection={setSection}
           onTab={setTab}
           onPicked={drawer.close}

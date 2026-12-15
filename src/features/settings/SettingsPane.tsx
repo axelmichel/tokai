@@ -4,6 +4,7 @@ import { readability } from "../../lib/backdrop";
 import type { Layout } from "../../lib/layout";
 import { effectiveOpacity } from "../../lib/readability";
 import { type Appearance, MIN_OPACITY, WHOLE_WINDOW_OPACITY } from "../../lib/theme";
+import ClaudeAccountsSection from "./ClaudeAccountsSection";
 import ConsoleSpendSection from "./ConsoleSpendSection";
 import LayoutSection from "./LayoutSection";
 import NotificationsSection from "./NotificationsSection";
@@ -178,6 +179,7 @@ export default function SettingsPane(props: {
 
       <NotificationsSection />
 
+      <ClaudeAccountsSection />
       <ConsoleSpendSection />
 
       <UpdatesSection />

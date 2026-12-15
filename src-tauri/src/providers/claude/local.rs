@@ -1,37 +1,40 @@
 //! Claude Code local file adapter.
 //!
-//! Reads `~/.claude.json` `cachedUsageUtilization` for reported plan windows.
+//! Reads the folder's `.claude.json` `cachedUsageUtilization` for reported plan windows.
 //! Uses the same Claude Monitor mapping as the OAuth adapter. Spend per model
 //! (`projects.*.lastModelUsage`) is not a quota, so it never fills model meters.
 
 use std::fs;
-use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
-use crate::providers::claude::account::load_account_signals;
+use crate::providers::claude::account::{load_account_signals, AccountSignals};
+use crate::providers::claude::homes::ClaudeHome;
 use crate::providers::claude::map::{
     bundle_from_windows, ExtraCredits, LimitRow, UsageWindows, Window,
 };
 use crate::providers::timefmt::{format_system_now, parse_iso_to_unix};
 use crate::providers::{ProviderBundle, ProviderError, UsageProvider};
 
-#[derive(Debug, Default)]
-pub(crate) struct ClaudeLocalProvider;
+/// Claude Code's own cache of the account signed in to this folder.
+pub(crate) struct ClaudeLocalProvider<'a>(pub &'a ClaudeHome);
 
-impl UsageProvider for ClaudeLocalProvider {
+impl UsageProvider for ClaudeLocalProvider<'_> {
     fn collect(&self) -> Result<ProviderBundle, ProviderError> {
-        let path = claude_json_path()?;
+        let path = self
+            .0
+            .claude_json()
+            .ok_or_else(|| ProviderError::Missing("home folder not found".into()))?;
         let raw = fs::read_to_string(&path)
             .map_err(|e| ProviderError::Io(format!("read {}: {e}", path.display())))?;
-        bundle_from_json(&raw)
+        bundle_from_json(&raw, &load_account_signals(self.0))
             .map_err(|e| ProviderError::Parse(format!("parse {}: {e}", path.display())))
     }
 }
 
 /// The bundle for the text of `~/.claude.json`.
-fn bundle_from_json(raw: &str) -> Result<ProviderBundle, ProviderError> {
+fn bundle_from_json(raw: &str, signals: &AccountSignals) -> Result<ProviderBundle, ProviderError> {
     let root: ClaudeJson =
         serde_json::from_str(raw).map_err(|e| ProviderError::Parse(e.to_string()))?;
 
@@ -74,7 +77,7 @@ fn bundle_from_json(raw: &str) -> Result<ProviderBundle, ProviderError> {
         &windows,
         subscription,
         rate_tier,
-        &load_account_signals(),
+        signals,
         &note_parts.join("; "),
         updated_at,
     );
@@ -127,10 +130,6 @@ fn drop_expired(windows: &mut UsageWindows, now: i64) -> usize {
         .limits
         .retain(|limit| !expired(limit.resets_at.as_deref()));
     dropped + (before - windows.limits.len())
-}
-
-fn claude_json_path() -> Result<PathBuf, ProviderError> {
-    Ok(crate::providers::paths::home()?.join(".claude.json"))
 }
 
 fn format_fetched_ms(ms: u64) -> String {
@@ -291,11 +290,19 @@ mod tests {
         if !crate::providers::live_tests_enabled() {
             return;
         }
-        let path = match claude_json_path() {
-            Ok(p) if p.exists() => p,
+        let Some(home) = crate::providers::claude::homes::accounts()
+            .into_iter()
+            .next()
+        else {
+            return;
+        };
+        let path = match home.claude_json() {
+            Some(p) if p.exists() => p,
             _ => return,
         };
-        let bundle = ClaudeLocalProvider.collect().expect("claude local collect");
+        let bundle = ClaudeLocalProvider(&home)
+            .collect()
+            .expect("claude local collect");
         assert_eq!(bundle.provider.source, "claude");
         assert!(
             bundle.weekly_used_percent.is_some()
@@ -330,7 +337,7 @@ mod tests {
                 "claude-sonnet-4": { "inputTokens": 10, "costUSD": 1.0 }
             } } }
         }"#;
-        let bundle = bundle_from_json(raw).expect("bundle");
+        let bundle = bundle_from_json(raw, &AccountSignals::default()).expect("bundle");
         assert!(
             bundle.models.is_empty(),
             "spend share shown as quota: {:?}",

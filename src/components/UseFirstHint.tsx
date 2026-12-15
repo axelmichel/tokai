@@ -1,4 +1,5 @@
 import { createMemo, Show } from "solid-js";
+import { withAccount } from "../lib/accounts";
 import { openAnalyticsOn, readUseFirst } from "../lib/layout";
 import type { UsageSnapshot } from "../lib/types";
 import {
@@ -38,8 +39,7 @@ export function createUseFirst(props: { snapshot: UsageSnapshot; savedAt: number
       /** "Cursor models · Grok Bot weekly full, resets in 3h · Next: Claude" */
       next: settled ? useFirstNext(plan, now) : null,
       /** The All tab's cards: suggested tools first when Settings asks for it. */
-      arrange: <T extends UseFirst["source"]>(sources: T[]) =>
-        prefs.hint && prefs.sort ? orderByUseFirst(sources, order) : sources,
+      arrange: (keys: string[]) => (prefs.hint && prefs.sort ? orderByUseFirst(keys, order) : keys),
     };
   });
 }
@@ -70,7 +70,7 @@ export default function UseFirstHint(props: {
           <span class="use-first__text">
             <span class="use-first__row">
               <span class="use-first__lead">
-                Use <strong>{NAMES[item().source]}</strong> now
+                Use <strong>{withAccount(NAMES[item().source], item())}</strong> now
               </span>
               <span class="use-first__detail">{useFirstDetail(item(), props.hint.now)}</span>
             </span>

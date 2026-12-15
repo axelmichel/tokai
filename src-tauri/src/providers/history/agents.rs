@@ -203,6 +203,7 @@ mod tests {
 
         let row = |id: &str, parent: Option<&str>, last_at: i64| ActiveSession {
             source: "codex".into(),
+            account: String::new(),
             id: id.into(),
             title: format!("{id} title"),
             project: String::new(),

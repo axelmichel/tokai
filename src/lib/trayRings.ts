@@ -1,3 +1,4 @@
+import { accountOf } from "./accounts.ts";
 import { spanText, weeklyOf } from "./burn.ts";
 import { trayMainLimit } from "./trayStatus.ts";
 import type { ProviderUsage, UsageLimit, UsageSnapshot } from "./types.ts";
@@ -10,6 +11,8 @@ export type Tone = UsageLevel;
 
 /** One tool's tray ring: what to draw, its row in the hover card, and its menu lines. */
 export type TrayRing = {
+  /** The tray icon's id: the tool, plus `@<key>` for a second Claude account. */
+  id: string;
   source: ProviderUsage["source"];
   name: string;
   /** Used share of the ring's limit, 0–100, rounded so a refresh that changes nothing redraws nothing. */
@@ -141,7 +144,9 @@ export function trayRing(provider: ProviderUsage, now: number): TrayRing | null 
   const rest = provider.limits.filter((l) => l !== ring && !isMoney(l)).sort((a, b) => b.usedPercent - a.usedPercent);
   const others = rest.map((l) => `${l.label} ${pct(l.usedPercent)}`);
   const alert = !!blocked;
+  const account = accountOf(provider);
   return {
+    id: account ? `${provider.source}@${account}` : provider.source,
     source: provider.source,
     name: provider.name,
     used: Math.round(ring.usedPercent),

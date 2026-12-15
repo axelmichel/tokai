@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use crate::pace::pace;
+use crate::pace::{owns, pace};
 use crate::providers::history::{self, sessions};
 use crate::providers::ProviderStatus;
 
@@ -222,7 +222,7 @@ fn build_report(
         .map(|p| {
             let weekly = pace(p, buckets, now).map(|pace| {
                 let end = pace.start + pace.limit.window_secs.unwrap_or_default();
-                let day = pace.recent(buckets, &p.source, now, 24);
+                let day = pace.recent(buckets, p, now, 24);
                 let runs_out = (day > 0.0)
                     .then(|| now + ((100.0 - pace.used) / day * 3_600.0) as i64)
                     .filter(|t| *t < end);
@@ -232,7 +232,7 @@ fn build_report(
                     "resetsAt": end,
                     "hoursLeft": round(pace.hours_left),
                     "idealPctPerHour": round(pace.ideal),
-                    "lastHourPctPerHour": round(pace.recent(buckets, &p.source, now, 1)),
+                    "lastHourPctPerHour": round(pace.recent(buckets, p, now, 1)),
                     "last24hPctPerHour": round(day),
                     "runsOutAt": runs_out,
                     "estimated": true,
@@ -240,7 +240,7 @@ fn build_report(
             });
             let mut tokens = Tokens::default();
             in_range()
-                .filter(|b| b.source == p.source)
+                .filter(|b| owns(p, &b.source, &b.account))
                 .for_each(|b| tokens.add(b));
             json!({
                 "source": p.source,
@@ -278,7 +278,7 @@ fn build_report(
         .map(|s| {
             let pct = set_up
                 .iter()
-                .find(|p| p.source == s.source)
+                .find(|p| owns(p, &s.source, &s.account))
                 .and_then(|p| pace(p, buckets, now))
                 .map(|pace| round(pace.rate(s.hour_tokens)));
             let mut row = serde_json::to_value(s).unwrap_or_default();

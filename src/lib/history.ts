@@ -180,15 +180,22 @@ export type Column = {
   label: string;
   /** Full label for tooltips. */
   title: string;
-  bySource: Record<ProviderSource, number>;
+  /** Tokens by series: the tool, or `claude@<key>` for a further Claude account (see series.ts). */
+  bySource: Record<string, number>;
   total: number;
 };
 
-const emptySources = (): Record<ProviderSource, number> => ({ claude: 0, codex: 0, cursor: 0, opencode: 0, agy: 0 });
+const emptySources = (): Record<string, number> => ({ claude: 0, codex: 0, cursor: 0, opencode: 0, agy: 0 });
+
+/** `codex`, `claude`, or `claude@<key>` for a Claude account other than the default. */
+export function seriesKey(row: { source: string; account?: string }): string {
+  return row.account ? `${row.source}@${row.account}` : row.source;
+}
 
 function addBucket(col: Column | undefined, b: HourBucket): void {
   if (!col) return;
-  col.bySource[b.source] += freshTokens(b);
+  const key = seriesKey(b);
+  col.bySource[key] = (col.bySource[key] ?? 0) + freshTokens(b);
   col.total += freshTokens(b);
 }
 
@@ -247,15 +254,16 @@ function dayColumns(buckets: HourBucket[], days: number, now: Date): Column[] {
   return cols;
 }
 
-export type ModelRow = Totals & { source: ProviderSource; model: string };
+/** One model's tokens; with several Claude accounts, one row per account (`account`). */
+export type ModelRow = Totals & { source: ProviderSource; account?: string; model: string };
 
 export function byModel(buckets: HourBucket[]): ModelRow[] {
   const rows = new Map<string, ModelRow>();
   for (const b of buckets) {
-    const key = `${b.source}\u0000${b.model}`;
+    const key = `${seriesKey(b)}\u0000${b.model}`;
     let row = rows.get(key);
     if (!row) {
-      row = { source: b.source, model: b.model, ...sum([]) };
+      row = { source: b.source, account: b.account, model: b.model, ...sum([]) };
       rows.set(key, row);
     }
     const t = sum([b]);

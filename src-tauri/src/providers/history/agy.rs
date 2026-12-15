@@ -322,6 +322,7 @@ fn active_in(path: &Path, now: i64) -> rusqlite::Result<Option<ActiveSession>> {
     let (model, context_tokens) = newest.unwrap_or_default();
     Ok(Some(ActiveSession {
         source: "agy".into(),
+        account: String::new(),
         id: path
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())

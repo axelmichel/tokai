@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
-use crate::pace::pace;
+use crate::pace::{pace, sessions_of};
 use crate::providers::history::sessions::ActiveSession;
 use crate::providers::history::HourBucket;
 use crate::providers::reset_feed::{self, Feed};
@@ -374,7 +374,7 @@ pub(crate) fn spikes(
             continue;
         };
         let (limit, ideal) = (pace.limit, pace.ideal);
-        for session in sessions.iter().filter(|s| s.source == provider.source) {
+        for session in sessions_of(provider, sessions) {
             let rate = pace.rate(session.hour_tokens);
             if rate <= SPIKE_MULTIPLE * ideal {
                 continue;
@@ -767,6 +767,7 @@ pub(crate) mod tests {
                 plan_mode_note: String::new(),
                 pockets: Vec::<AccountPocket>::new(),
             },
+            claude_accounts: vec![],
             kpis: PanelKpis {
                 primary_label: String::new(),
                 primary_used_percent: 0,
@@ -1091,6 +1092,7 @@ pub(crate) mod tests {
     pub(crate) fn session(source: &str, id: &str, hour_tokens: u64) -> ActiveSession {
         ActiveSession {
             source: source.into(),
+            account: String::new(),
             id: id.into(),
             title: format!("Session {id}"),
             project: "storefront".into(),

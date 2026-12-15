@@ -165,6 +165,7 @@ fn active_in(
         };
         sessions.push(ActiveSession {
             source: "opencode".into(),
+            account: String::new(),
             id,
             title,
             project: project_name(Some(&dir)),

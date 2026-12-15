@@ -8,14 +8,7 @@ export function sampleHistory(): UsageHistory {
   const now = Math.floor(Date.now() / 1000);
   const start = now - 30 * 86_400;
   const buckets: HourBucket[] = [];
-  const models: [HourBucket["source"], string, number][] = [
-    ["claude", "claude-opus-5-5", 900_000],
-    ["claude", "claude-fable-5-2", 120_000],
-    ["codex", "gpt-6.1-terra", 260_000],
-    ["cursor", "default", 80_000],
-    ["opencode", "opencode-go/deepseek-v4.1-flash", 110_000],
-    ["agy", "gemini-4-neon", 190_000],
-  ];
+  const models = sampleModels();
   for (let t = start - (start % 3600); t <= now; t += 3600) {
     const d = new Date(t * 1000);
     const working = d.getHours() >= 9 && d.getHours() <= 19 && d.getDay() % 6 !== 0;
@@ -23,10 +16,11 @@ export function sampleHistory(): UsageHistory {
     const recent = t >= now - 6 * 3600;
     if (!working && !recent) continue;
     const quiet = recent ? 0.15 : 1;
-    for (const [i, [source, model, base]] of models.entries()) {
+    for (const [i, [source, model, base, account]] of models.entries()) {
       const wave = (0.5 + 0.5 * Math.sin(t / 50_000 + i)) * quiet;
       buckets.push({
         source,
+        ...(account ? { account } : {}),
         model,
         hour: t,
         input: Math.round(base * 0.02 * wave),
@@ -50,6 +44,23 @@ export function sampleHistory(): UsageHistory {
     readAt: now,
     ...sampleInsights(now),
   };
+}
+
+type SampleModel = [HourBucket["source"], string, number, string?];
+
+/** Each made-up model's source, name and token scale, and its Claude account if not the default. */
+function sampleModels(): SampleModel[] {
+  // `?mock=accounts`: a second Claude account ("work", key 0a1b2c3d) with tokens of its own.
+  const accounts = new URLSearchParams(globalThis.location?.search ?? "").get("mock") === "accounts";
+  return [
+    ["claude", "claude-opus-5-5", 900_000],
+    ["claude", "claude-fable-5-2", 120_000],
+    ...(accounts ? [["claude", "claude-opus-5-5", 300_000, "0a1b2c3d"] as SampleModel] : []),
+    ["codex", "gpt-6.1-terra", 260_000],
+    ["cursor", "default", 80_000],
+    ["opencode", "opencode-go/deepseek-v4.1-flash", 110_000],
+    ["agy", "gemini-4-neon", 190_000],
+  ];
 }
 
 /** Made-up agent activity and past leaks for the preview. */

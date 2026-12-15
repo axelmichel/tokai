@@ -2,6 +2,14 @@ import type { ActiveSession } from "../lib/types";
 
 /** Browser-preview sessions only (never inside the app): made-up titles and projects. */
 export function sampleSessions(): ActiveSession[] {
+  const sessions = baseSessions();
+  // `?mock=accounts`: the second session runs on the second Claude account ("work").
+  if (new URLSearchParams(globalThis.location?.search ?? "").get("mock") === "accounts")
+    sessions[1].account = "0a1b2c3d";
+  return sessions;
+}
+
+function baseSessions(): ActiveSession[] {
   const now = Math.floor(Date.now() / 1000);
   const session = (
     source: ActiveSession["source"],

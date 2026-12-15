@@ -4,7 +4,8 @@ import { mockUsage } from "./usage";
 
 /**
  * Browser-preview snapshots for account shapes this machine may not have.
- * Open the preview with `?mock=none`, `?mock=codex`, `?mock=error`, `?mock=usefirst`, or `?mock=sidepool`.
+ * Open the preview with `?mock=none`, `?mock=codex`, `?mock=error`, `?mock=usefirst`, `?mock=sidepool`,
+ * or `?mock=accounts` (two Claude accounts).
  * Never used inside the app.
  */
 
@@ -62,6 +63,35 @@ function withProviders(providers: ProviderUsage[]): UsageSnapshot {
   return { ...emptySnapshot(""), providers };
 }
 
+/** Two Claude accounts (two Claude Code config folders): the default on Max, "work" on Pro. */
+function twoClaudeAccounts(): UsageSnapshot {
+  const [main, ...others] = mockUsage.providers;
+  const work: ProviderUsage = {
+    ...main,
+    id: "claude-code@0a1b2c3d",
+    name: "Claude Code · work",
+    plan: "Pro",
+    limits: main.limits.map((l) => ({ ...l, usedPercent: Math.round(l.usedPercent / 3) })),
+  };
+  const view = (provider: ProviderUsage, key: string, folder: string, planLabel: "Max" | "Pro") => {
+    const used = provider.limits[0]?.usedPercent ?? 0;
+    return {
+      provider: provider.id,
+      key,
+      label: key ? "work" : "default",
+      folder,
+      account: { ...mockUsage.account, planLabel, tier: planLabel === "Max" ? ("max" as const) : ("pro" as const) },
+      kpis: { ...mockUsage.kpis, primaryUsedPercent: used, sessionUsedPercent: used, dailyUsedPercent: used },
+      models: key ? [] : mockUsage.models,
+    };
+  };
+  return {
+    ...mockUsage,
+    providers: [{ ...main, name: "Claude Code · default" }, work, ...others],
+    claudeAccounts: [view(main, "", "~/.claude", "Max"), view(work, "0a1b2c3d", "~/.claude-work", "Pro")],
+  };
+}
+
 export function scenario(name: string | null): UsageSnapshot | null {
   switch (name) {
     case "core":
@@ -98,6 +128,8 @@ export function scenario(name: string | null): UsageSnapshot | null {
             };
           }),
       };
+    case "accounts":
+      return twoClaudeAccounts();
     case "none":
       return withProviders(Object.values(notSetUp));
     case "codex":

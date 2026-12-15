@@ -50,6 +50,9 @@ pub(crate) const BUCKET_SECS: i64 = 900;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HourBucket {
     pub source: String,
+    /// Claude Code: the account's folder key ("" for the default, left out).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub account: String,
     pub model: String,
     /// Start of its [`BUCKET_SECS`] slot, unix seconds (UTC). Named `hour`
     /// for the IPC contract; slots are 15 minutes so every local midnight,
@@ -152,7 +155,9 @@ pub(crate) fn collect(days: u32) -> UsageHistory {
         files.extend(read.stats);
     }
     let (activity, leaks, leak_weight) = stats::summarize(&files, since, now);
-    buckets.sort_by(|a, b| (a.hour, &a.source, &a.model).cmp(&(b.hour, &b.source, &b.model)));
+    buckets.sort_by(|a, b| {
+        (a.hour, &a.source, &a.account, &a.model).cmp(&(b.hour, &b.source, &b.account, &b.model))
+    });
     UsageHistory {
         buckets,
         sources,

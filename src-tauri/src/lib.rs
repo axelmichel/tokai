@@ -249,6 +249,8 @@ pub fn run() {
             commands::console_key_hint,
             commands::save_console_key,
             commands::remove_console_key,
+            commands::get_claude_folders,
+            commands::set_claude_folders,
             commands::get_alert_settings,
             commands::set_alert_settings,
             commands::send_test_notification,

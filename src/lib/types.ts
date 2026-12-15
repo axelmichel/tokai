@@ -34,6 +34,8 @@ export type ResetGrant = {
 /** Tokens one model used in one 15-minute slot (`SLOT` in history.ts), measured from the tool's own records. */
 export type HourBucket = {
   source: Exclude<SourceId, "all">;
+  /** Claude Code: the account's folder key; missing for the default account and other tools. */
+  account?: string;
   model: string;
   /** Start of the 15-minute slot, unix seconds (the name predates slots). */
   hour: number;
@@ -48,6 +50,8 @@ export type HourBucket = {
 /** A session with activity in the last half hour, read from the tail of its transcript. */
 export type ActiveSession = {
   source: Exclude<SourceId, "all">;
+  /** Claude Code: the account's folder key; missing for the default account and other tools. */
+  account?: string;
   id: string;
   /** The session's own name or the start of its first prompt (80 characters at most). */
   title: string;
@@ -212,12 +216,30 @@ export type HeatDay = {
   intensity: number;
 };
 
-export type UsageSnapshot = {
-  /** Providers still being collected (a partial snapshot during a refresh). */
-  pending?: string[];
-  updatedAt: string;
+/** One Claude account (one Claude Code config folder): what its tab shows. */
+export type ClaudeAccountView = {
+  /** The `ProviderUsage.id` of its entry. */
+  provider: string;
+  /** "" for the default folder, else its key (as on history buckets and sessions). */
+  key: string;
+  /** The folder's name, or the user's name for it. */
+  label: string;
+  /** The config folder, home shown as `~`. */
+  folder: string;
   account: AccountInfo;
   kpis: PanelKpis;
+  models: ModelUsage[];
+};
+
+export type UsageSnapshot = {
+  /** Ids of the providers still being collected (a partial snapshot during a refresh). */
+  pending?: string[];
+  updatedAt: string;
+  /** The first Claude account's; each account's own is in `claudeAccounts`. */
+  account: AccountInfo;
+  kpis: PanelKpis;
+  /** Every Claude account, in panel order. Missing from a snapshot an older Tokai saved. */
+  claudeAccounts?: ClaudeAccountView[];
   models: ModelUsage[];
   providers: ProviderUsage[];
   sources: SourceSlice[];
@@ -260,10 +282,39 @@ export type ConfigCheck = {
   repair: string | null;
   /** The file it read, home shown as `~` (empty for the memory summary row). */
   file: string;
+  /** Claude Code: the folder's key; missing for the default folder. */
+  account?: string;
+  /** Claude Code with several folders: which one. */
+  accountLabel?: string;
 };
 
 /** A repair Auto Fix can apply now. */
-export type ConfigRepair = { id: string; tool: "claude" | "codex"; label: string; detail: string };
+export type ConfigRepair = {
+  id: string;
+  tool: "claude" | "codex";
+  label: string;
+  detail: string;
+  /** Claude Code with several folders: which one it writes. */
+  accountLabel?: string;
+};
+
+/** A Claude Code folder as Settings lists it (Rust `claude::folders::FolderRow`). */
+export type ClaudeFolderRow = {
+  /** Home shown as `~`: the key in the saved settings. */
+  path: string;
+  label: string;
+  /** The user's own name for it, or "". */
+  name: string;
+  hidden: boolean;
+  /** Added in Settings rather than found. */
+  added: boolean;
+  isDefault: boolean;
+  /** Signed in to the same account as this folder (its label): its tokens count there. */
+  sameAs: string | null;
+};
+
+/** What Settings saves for Claude Code folders (Rust `claude::folders::ClaudeFolders`). */
+export type ClaudeFolderPrefs = { extra: string[]; hidden: string[]; names: Record<string, string> };
 
 export type Checkup = {
   checks: ConfigCheck[];

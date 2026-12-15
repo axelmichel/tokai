@@ -37,11 +37,19 @@ export default function CheckupPane(props: { history: UsageHistory | null }) {
   }
   onMount(() => void load());
 
+  // One card per tool, and per Claude Code folder when there are several.
   const tools = createMemo(() => {
     const checks = checkup()?.checks ?? [];
-    return (["claude", "codex"] as const)
-      .map((tool) => ({ tool, checks: checks.filter((c) => c.tool === tool) }))
-      .filter((g) => g.checks.length);
+    return (["claude", "codex"] as const).flatMap((tool) => {
+      const mine = checks.filter((c) => c.tool === tool);
+      const accounts = [...new Set(mine.map((c) => c.account ?? ""))];
+      return accounts.map((account) => {
+        const own = mine.filter((c) => (c.account ?? "") === account);
+        const label = own.find((c) => c.accountLabel)?.accountLabel;
+        const name = label ? `${TOOL_NAMES[tool]} · ${label}` : TOOL_NAMES[tool];
+        return { tool, name, file: label ? own.find((c) => c.file)?.file : undefined, checks: own };
+      });
+    });
   });
   const failing = () => checkup()?.checks.filter((c) => !c.ok).length ?? 0;
   const repairs = () => checkup()?.repairs ?? [];
@@ -98,7 +106,8 @@ export default function CheckupPane(props: { history: UsageHistory | null }) {
           <section class="card checkup__card">
             <div class="limits__head">
               <ModelMark source={group.tool} />
-              <span class="limits__name">{TOOL_NAMES[group.tool]}</span>
+              <span class="limits__name">{group.name}</span>
+              <Show when={group.file}>{(file) => <code class="account-label">{file()}</code>}</Show>
             </div>
             <For each={group.checks}>{(c) => <CheckRow check={c} />}</For>
           </section>

@@ -27,6 +27,28 @@ pub(crate) fn state() -> Option<PathBuf> {
     dirs::state_dir()
 }
 
+/// A path with the home folder shown as `~`.
+pub(crate) fn shown(path: &std::path::Path) -> String {
+    let home = home().ok();
+    match home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
+        Some(rest) => std::path::Path::new("~").join(rest).display().to_string(),
+        None => path.display().to_string(),
+    }
+}
+
+/// A path typed by the user, with a leading `~` meaning the home folder.
+pub(crate) fn expand(typed: &str) -> Option<PathBuf> {
+    let typed = typed.trim();
+    match typed.strip_prefix('~') {
+        Some(rest) => {
+            let rest = rest.trim_start_matches(['/', '\\']);
+            Some(home().ok()?.join(rest))
+        }
+        None if typed.is_empty() => None,
+        None => Some(PathBuf::from(typed)),
+    }
+}
+
 /// Tokai's own cache folder.
 pub(crate) fn tokai_cache() -> Option<PathBuf> {
     dirs::cache_dir().map(|dir| dir.join("tokai"))

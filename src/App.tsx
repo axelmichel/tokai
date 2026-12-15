@@ -38,6 +38,7 @@ import "./styles/analytics.css";
 import "./styles/analytics-sidebar.css";
 import "./styles/analytics-window.css";
 import "./styles/use-first.css";
+import "./styles/accounts.css";
 
 const REFRESH_INTERVAL_KEY = "tokai.refresh.ms";
 const REFRESH_OPTIONS = [
