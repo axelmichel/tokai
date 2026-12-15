@@ -7,6 +7,7 @@
 //! read or written here: only `settings.json`, `config.toml` and `MEMORY.md`.
 
 mod judge;
+mod plan;
 mod repair;
 
 use std::collections::HashMap;
@@ -35,7 +36,7 @@ const CLAUDE_ENV: &[&str] = &[
     "CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY",
 ];
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Check {
     pub id: String,
@@ -47,9 +48,15 @@ pub(crate) struct Check {
     /// What was found and where, and what to set.
     pub detail: String,
     /// The Auto Fix repair that sets this, if any.
-    pub repair: Option<&'static str>,
+    pub repair: Option<String>,
     /// The file this check read, with the home folder shown as `~`, for fix prompts.
     pub file: String,
+    /// Claude Code: the config folder's key ("" for the default, left out).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub account: String,
+    /// Claude Code with several folders: which one this is.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub account_label: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -68,25 +75,67 @@ struct ConfigFile {
     text: Option<String>,
 }
 
+/// One Claude Code config folder: its `settings.json` and memory indexes.
+struct ClaudeFolder {
+    /// "" for the default folder, else its key: the suffix of its check and repair ids.
+    key: String,
+    label: String,
+    file: ConfigFile,
+    /// `MEMORY.md` indexes: shown path and line count.
+    memory: Vec<(String, usize)>,
+}
+
 /// Everything the checks read, gathered once, so tests need no disk.
 #[derive(Default)]
 struct Inputs {
-    claude: Option<ConfigFile>,
+    /// Every Claude Code folder that exists and is not hidden.
+    claude: Vec<ClaudeFolder>,
     codex: Option<ConfigFile>,
     /// The Claude Code variables of this process's environment.
     env: HashMap<String, String>,
-    /// `MEMORY.md` indexes: shown path and line count.
-    memory: Vec<(String, usize)>,
+}
+
+/// `claude-context` for the default folder, `claude-context@<key>` for the others.
+fn folder_id(id: &str, key: &str) -> String {
+    if key.is_empty() {
+        id.into()
+    } else {
+        format!("{id}@{key}")
+    }
+}
+
+/// Every Claude Code folder's checks, each named after its folder.
+fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Check> {
+    let many = inputs.claude.len() > 1;
+    let mut checks = Vec::new();
+    for folder in &inputs.claude {
+        let found = judge::folder_checks(folder, &inputs.env, errors);
+        checks.extend(tagged(found, folder, many));
+    }
+    checks
+}
+
+/// A folder's checks name it, so two folders' rows and repairs never collide.
+fn tagged(mut checks: Vec<Check>, folder: &ClaudeFolder, many: bool) -> Vec<Check> {
+    for check in &mut checks {
+        check.id = folder_id(&check.id, &folder.key);
+        check.repair = check.repair.take().map(|r| folder_id(&r, &folder.key));
+        check.account.clone_from(&folder.key);
+        if many {
+            check.account_label.clone_from(&folder.label);
+        }
+    }
+    checks
 }
 
 pub(crate) fn collect() -> Checkup {
     let inputs = read_inputs();
     let mut errors = Vec::new();
-    let mut checks = judge::claude_checks(&inputs, &mut errors);
+    let mut checks = claude_checks(&inputs, &mut errors);
     checks.extend(judge::codex_checks(&inputs, &mut errors));
     Checkup {
         checks,
-        repairs: repair::pending(&inputs),
+        repairs: plan::pending(&inputs),
         errors,
     }
 }
@@ -95,17 +144,13 @@ pub(crate) fn collect() -> Checkup {
 /// Either every file changes or none does; the error says which it was.
 pub(crate) fn fix(ids: &[String]) -> Result<Applied, String> {
     let inputs = read_inputs();
-    let changes = repair::plan(&inputs, ids).map_err(|e| format!("{e}. Nothing was changed."))?;
+    let changes = plan::plan(&inputs, ids).map_err(|e| format!("{e}. Nothing was changed."))?;
     repair::apply(&changes)
 }
 
 /// A path with the home folder shown as `~`.
 fn shown_path(path: &std::path::Path) -> String {
-    let home = crate::providers::paths::home().ok();
-    match home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
-        Some(rest) => std::path::Path::new("~").join(rest).display().to_string(),
-        None => path.display().to_string(),
-    }
+    crate::providers::paths::shown(path)
 }
 
 // --- Reading ---------------------------------------------------------------
@@ -114,16 +159,6 @@ fn env_dir(key: &str) -> Option<PathBuf> {
     std::env::var_os(key)
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-}
-
-fn claude_dir() -> Option<PathBuf> {
-    if let Some(dir) = env_dir("CLAUDE_CONFIG_DIR") {
-        return Some(dir);
-    }
-    let home = crate::providers::paths::home().ok()?;
-    [home.join(".claude"), home.join(".config").join("claude")]
-        .into_iter()
-        .find(|dir| dir.is_dir())
 }
 
 fn codex_dir() -> Option<PathBuf> {
@@ -139,11 +174,9 @@ fn config_file(path: PathBuf) -> ConfigFile {
     }
 }
 
-fn read_inputs() -> Inputs {
-    let claude = claude_dir();
-    let memory = claude
-        .as_ref()
-        .and_then(|dir| std::fs::read_dir(dir.join("projects")).ok())
+/// The `MEMORY.md` index of every project in a Claude Code folder.
+fn memory_of(dir: &std::path::Path) -> Vec<(String, usize)> {
+    std::fs::read_dir(dir.join("projects"))
         .into_iter()
         .flatten()
         .flatten()
@@ -152,15 +185,27 @@ fn read_inputs() -> Inputs {
             let text = std::fs::read_to_string(&path).ok()?;
             Some((path.to_string_lossy().into_owned(), text.lines().count()))
         })
+        .collect()
+}
+
+fn read_inputs() -> Inputs {
+    let claude = crate::providers::claude::homes::shown()
+        .into_iter()
+        .filter(|home| home.dir.is_dir())
+        .map(|home| ClaudeFolder {
+            file: config_file(home.settings_file()),
+            memory: memory_of(&home.dir),
+            key: home.key,
+            label: home.label,
+        })
         .collect();
     Inputs {
-        claude: claude.map(|dir| config_file(dir.join("settings.json"))),
+        claude,
         codex: codex_dir().map(|dir| config_file(dir.join("config.toml"))),
         env: CLAUDE_ENV
             .iter()
             .filter_map(|key| Some((key.to_string(), std::env::var(key).ok()?)))
             .collect(),
-        memory,
     }
 }
 

@@ -1,14 +1,20 @@
-use super::judge::{claude_checks, codex_checks, memory_checks, tokens};
-use super::repair::{apply, pending, plan, Change};
+use super::judge::{codex_checks, memory_checks, tokens};
+use super::plan::{pending, plan};
+use super::repair::{apply, Change};
 use super::*;
 use serde_json::Value;
 
 fn inputs(claude: Option<&str>, codex: Option<&str>) -> Inputs {
     Inputs {
-        claude: Some(ConfigFile {
-            path: "settings.json".into(),
-            text: claude.map(str::to_string),
-        }),
+        claude: vec![ClaudeFolder {
+            key: String::new(),
+            label: "default".into(),
+            file: ConfigFile {
+                path: "settings.json".into(),
+                text: claude.map(str::to_string),
+            },
+            memory: Vec::new(),
+        }],
         codex: Some(ConfigFile {
             path: "config.toml".into(),
             text: codex.map(str::to_string),
@@ -128,13 +134,13 @@ fn broken_files_skip_their_checks_with_an_error() {
 
 #[test]
 fn long_memory_indexes_fail_one_row_each() {
-    let mut i = inputs(None, None);
-    i.memory = vec![("a/MEMORY.md".into(), 120), ("b/MEMORY.md".into(), 201)];
-    let rows = memory_checks(&i.memory);
+    let mut memory: Vec<(String, usize)> =
+        vec![("a/MEMORY.md".into(), 120), ("b/MEMORY.md".into(), 201)];
+    let rows = memory_checks(&memory);
     assert_eq!(rows.len(), 1);
     assert!(!rows[0].ok && rows[0].detail.starts_with("b/MEMORY.md has 201 lines"));
-    i.memory.pop();
-    assert!(memory_checks(&i.memory)[0].ok);
+    memory.pop();
+    assert!(memory_checks(&memory)[0].ok);
 }
 
 #[test]
@@ -257,4 +263,56 @@ fn a_failed_write_puts_back_the_files_already_written() {
     // The backup stays, so the user still has it.
     assert!(dir.join("settings.json.tokai-backup").exists());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn each_claude_folder_gets_its_own_checks_and_repairs() {
+    let mut i = inputs(Some(TUNED_CLAUDE), None);
+    i.claude.push(ClaudeFolder {
+        key: "e2f85c65".into(),
+        label: "work".into(),
+        file: ConfigFile {
+            path: "work/settings.json".into(),
+            text: Some("{}".into()),
+        },
+        memory: Vec::new(),
+    });
+    let c = checkup(&i);
+    let claude: Vec<&str> = failing(&c)
+        .into_iter()
+        .filter(|id| id.starts_with("claude-"))
+        .collect();
+    assert!(
+        claude.iter().all(|id| id.ends_with("@e2f85c65")),
+        "{claude:?}"
+    );
+    assert!(claude.contains(&"claude-context@e2f85c65"));
+    let work = c
+        .checks
+        .iter()
+        .find(|c| c.id == "claude-model@e2f85c65")
+        .unwrap();
+    assert_eq!(work.repair.as_deref(), Some("claude-model@e2f85c65"));
+    assert_eq!(
+        (work.account.as_str(), work.account_label.as_str()),
+        ("e2f85c65", "work")
+    );
+    let repairs: Vec<&str> = c
+        .repairs
+        .iter()
+        .map(|r| r.id.as_str())
+        .filter(|id| id.starts_with("claude-"))
+        .collect();
+    assert!(
+        repairs.iter().all(|id| id.ends_with("@e2f85c65")),
+        "{repairs:?}"
+    );
+
+    let changes = plan(&i, &ids(&["claude-model@e2f85c65"])).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(
+        changes[0].path,
+        std::path::PathBuf::from("work/settings.json")
+    );
+    assert!(plan(&i, &ids(&["claude-model@00000000"])).is_err());
 }

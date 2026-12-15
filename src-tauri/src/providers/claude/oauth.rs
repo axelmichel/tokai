@@ -2,8 +2,8 @@
 //!
 //! Same path Claude Code's `/usage` screen uses:
 //! `GET https://api.anthropic.com/api/oauth/usage`
-//! with Claude Code's bearer token: `~/.claude/.credentials.json` on Linux and
-//! Windows, the `Claude Code-credentials` Keychain item on macOS.
+//! with Claude Code's bearer token, read from the account's config folder
+//! ([`ClaudeHome::load_credentials`]).
 //!
 //! Read-only: Tokai never refreshes or rewrites Claude Code's sign-in, so it
 //! can never sign Claude Code out. When the token has expired, Tokai shows the
@@ -19,6 +19,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::providers::claude::account::load_account_signals;
+use crate::providers::claude::homes::ClaudeHome;
 use crate::providers::claude::map::{
     bundle_from_windows, ExtraCredits, LimitRow, UsageWindows, Window,
 };
@@ -32,12 +33,12 @@ const OAUTH_BETA: &str = "oauth-2025-04-20";
 const EXPIRED: &str = "Claude Code's sign-in has expired. Open Claude Code once to refresh it.";
 const USER_AGENT: &str = "claude-code/2.1.337";
 
-#[derive(Debug, Default)]
-pub(crate) struct ClaudeOauthProvider;
+/// The live usage of the account signed in to this folder.
+pub(crate) struct ClaudeOauthProvider<'a>(pub &'a ClaudeHome);
 
-impl UsageProvider for ClaudeOauthProvider {
+impl UsageProvider for ClaudeOauthProvider<'_> {
     fn collect(&self) -> Result<ProviderBundle, ProviderError> {
-        let root = load_credentials()?;
+        let root = self.0.load_credentials()?;
         if root.get("claudeAiOauth").is_none() {
             return Err(ProviderError::Missing(
                 "claudeAiOauth missing (API key mode?)".into(),
@@ -57,8 +58,9 @@ impl UsageProvider for ClaudeOauthProvider {
             .map(|s| s.to_string());
 
         let account = cache_identity(&root);
+        let file = cache_file(self.0);
 
-        let (raw, fetched_ms) = match live_or_cached(&access, &account, expired)? {
+        let (raw, fetched_ms) = match live_or_cached(&access, &file, &account, expired)? {
             Live::Fetched(raw, at) | Live::Cached(raw, at) => (raw, at),
         };
         let usage: OauthUsage = serde_json::from_value(raw)
@@ -75,7 +77,7 @@ impl UsageProvider for ClaudeOauthProvider {
             &usage.into_windows(),
             &subscription,
             rate_tier.as_deref(),
-            &load_account_signals(),
+            &load_account_signals(self.0),
             &note,
             Some(format!("{}Z", fetched_ms / 1000)),
         );
@@ -83,7 +85,7 @@ impl UsageProvider for ClaudeOauthProvider {
             bundle.confidence = Confidence::Medium;
             bundle.provider.confidence = Confidence::Medium;
         }
-        let (row, grants) = reset_grants(&access, &account);
+        let (row, grants) = reset_grants(&access, &file, &account);
         if let Some(row) = row {
             bundle.provider.info.insert(0, row);
         }
@@ -102,9 +104,9 @@ const RESET_GRANTS_EVERY_MS: u64 = 60 * 60 * 1000;
 /// "Limit resets · 1 · expires in 92d". Read at most hourly; between reads,
 /// and when a read fails, the last good list stands (expired grants still drop
 /// out by date). None when there are no resets left.
-fn reset_grants(access: &str, account: &str) -> (Option<InfoRow>, Vec<ResetGrant>) {
+fn reset_grants(access: &str, file: &str, account: &str) -> (Option<InfoRow>, Vec<ResetGrant>) {
     let now = now_unix_ms();
-    let mut cache = load_live_cache(account);
+    let mut cache = load_live_cache(file, account);
     if now >= cache.grants_attempt_ms + RESET_GRANTS_EVERY_MS {
         cache.grants_attempt_ms = now;
         match fetch_reset_grants(access) {
@@ -252,6 +254,9 @@ enum Live {
 /// instead of Claude Code's older cache. Percentages only; no tokens.
 #[derive(serde::Serialize, Deserialize, Default)]
 struct LiveCache {
+    /// The cache file's name; one file per config folder.
+    #[serde(skip)]
+    file: String,
     account: String,
     fetched_ms: u64,
     backoff_until_ms: u64,
@@ -263,30 +268,40 @@ struct LiveCache {
     grants_attempt_ms: u64,
 }
 
-fn live_cache_path() -> Option<PathBuf> {
-    Some(crate::providers::paths::tokai_cache()?.join("claude-usage.json"))
+/// `claude-usage.json` for the default folder, `claude-usage-<key>.json` for the others.
+fn cache_file(home: &ClaudeHome) -> String {
+    match home.is_default() {
+        true => "claude-usage.json".into(),
+        false => format!("claude-usage-{}.json", home.key),
+    }
 }
 
-fn load_live_cache(account: &str) -> LiveCache {
-    live_cache_path()
+fn live_cache_path(file: &str) -> Option<PathBuf> {
+    Some(crate::providers::paths::tokai_cache()?.join(file))
+}
+
+fn load_live_cache(file: &str, account: &str) -> LiveCache {
+    let mut cache = live_cache_path(file)
         .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|raw| serde_json::from_str::<LiveCache>(&raw).ok())
         .filter(|c| c.account == account)
         .unwrap_or_else(|| LiveCache {
             account: account.to_string(),
             ..Default::default()
-        })
+        });
+    cache.file = file.to_string();
+    cache
 }
 
 fn save_live_cache(cache: &LiveCache) {
-    let Some(path) = live_cache_path() else {
+    let Some(path) = live_cache_path(&cache.file) else {
         return;
     };
     let Some(dir) = path.parent() else { return };
     if fs::create_dir_all(dir).is_err() {
         return;
     }
-    let tmp = dir.join(".claude-usage.json.tmp");
+    let tmp = dir.join(format!(".{}.tmp", cache.file));
     let Ok(body) = serde_json::to_vec(cache) else {
         return;
     };
@@ -295,9 +310,14 @@ fn save_live_cache(cache: &LiveCache) {
     }
 }
 
-fn live_or_cached(access: &str, account: &str, expired: bool) -> Result<Live, ProviderError> {
+fn live_or_cached(
+    access: &str,
+    file: &str,
+    account: &str,
+    expired: bool,
+) -> Result<Live, ProviderError> {
     let now = now_unix_ms();
-    let mut cache = load_live_cache(account);
+    let mut cache = load_live_cache(file, account);
     let remembered = |cache: &LiveCache| {
         cache
             .usage
@@ -411,42 +431,6 @@ fn ago(secs: u64) -> String {
     }
 }
 
-/// Claude Code's sign-in: a file on Linux and Windows, a Keychain item on macOS
-/// (where the first read asks the user to let Tokai use it).
-fn load_credentials() -> Result<Value, ProviderError> {
-    let path = crate::providers::paths::home()?
-        .join(".claude")
-        .join(".credentials.json");
-    if path.exists() {
-        return read_json(&path);
-    }
-    if let Some(raw) = keychain_credentials()? {
-        return serde_json::from_str(&raw)
-            .map_err(|e| ProviderError::Parse(format!("parse Claude Code Keychain item: {e}")));
-    }
-    Err(ProviderError::Missing(format!(
-        "missing {}",
-        path.display()
-    )))
-}
-
-/// Claude Code stores the same JSON as the credentials file under the
-/// `Claude Code-credentials` service, with the login name as the account.
-/// macOS only; compiled everywhere so Linux builds type-check it.
-fn keychain_credentials() -> Result<Option<String>, ProviderError> {
-    if !cfg!(target_os = "macos") {
-        return Ok(None);
-    }
-    let Some(user) = std::env::var("USER").ok().filter(|u| !u.is_empty()) else {
-        return Ok(None);
-    };
-    crate::providers::secrets::read("Claude Code-credentials", &user).map_err(|e| {
-        ProviderError::Auth(format!(
-            "Could not read Claude Code's sign-in from the Keychain ({e}). Allow Tokai to use it."
-        ))
-    })
-}
-
 fn token_expired(root: &Value) -> bool {
     let expires_at = root
         .pointer("/claudeAiOauth/expiresAt")
@@ -459,13 +443,6 @@ fn token_expired(root: &Value) -> bool {
         expires_at
     };
     expires_ms <= now_unix_ms()
-}
-
-fn read_json(path: &PathBuf) -> Result<Value, ProviderError> {
-    let raw = fs::read_to_string(path)
-        .map_err(|e| ProviderError::Io(format!("read {}: {e}", path.display())))?;
-    serde_json::from_str(&raw)
-        .map_err(|e| ProviderError::Parse(format!("parse {}: {e}", path.display())))
 }
 
 #[derive(Debug, Deserialize)]
@@ -672,10 +649,16 @@ mod tests {
         if !crate::providers::live_tests_enabled() {
             return;
         }
-        if load_credentials().is_err() {
+        let Some(home) = crate::providers::claude::homes::accounts()
+            .into_iter()
+            .next()
+        else {
+            return;
+        };
+        if home.load_credentials().is_err() {
             return;
         }
-        let bundle = match ClaudeOauthProvider.collect() {
+        let bundle = match ClaudeOauthProvider(&home).collect() {
             Ok(b) => b,
             Err(err) => {
                 log!("claude oauth skipped: {err}");

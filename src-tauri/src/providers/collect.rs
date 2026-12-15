@@ -1,9 +1,12 @@
 //! Reading every provider side by side, with a deadline, so one slow or
 //! stuck tool never holds up the others or piles up threads.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::BTreeSet;
+use std::sync::Mutex;
 
-use super::{merge_results, Collected, ProviderError, UsageSnapshot, PROVIDERS, PROVIDER_COUNT};
+use super::merge::merge_results;
+use super::registry::{self, ProviderDef, Read};
+use super::{Collected, ProviderError, UsageSnapshot};
 
 /// Collects every provider side by side, so the slowest one sets the refresh
 /// time, not the sum. Each time one answers while others are still working,
@@ -11,58 +14,65 @@ use super::{merge_results, Collected, ProviderError, UsageSnapshot, PROVIDERS, P
 /// a first launch fills in tool by tool.
 pub(crate) fn collect_usage_snapshot_with(on_partial: impl Fn(&UsageSnapshot)) -> UsageSnapshot {
     collect_all(
-        PROVIDERS.map(|def| def.collect),
+        &registry::providers(),
         COLLECT_DEADLINE,
         &RUNNING,
         on_partial,
     )
 }
 
-/// Which providers have a read still going. A read that hangs past the
+/// Which providers (by id) have a read still going. A read that hangs past the
 /// deadline (a locked keyring waiting on a prompt, a stuck child process)
-/// keeps its thread; the next refreshes skip that tool instead of starting
+/// keeps its thread; the next refreshes skip that entry instead of starting
 /// another, so a long run cannot pile up threads.
-static RUNNING: [AtomicBool; PROVIDER_COUNT] = [const { AtomicBool::new(false) }; PROVIDER_COUNT];
+static RUNNING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 /// Only the tools in `sources`; the rest count as not set up. For `tokai --mcp`.
 pub(crate) fn collect_sources(sources: &[&str]) -> UsageSnapshot {
     let skip: fn() -> Collected = || Err(ProviderError::Missing(String::new()));
-    let collects = PROVIDERS.map(|d| {
-        if sources.contains(&d.source) {
-            d.collect
-        } else {
-            skip
-        }
-    });
-    collect_all(collects, COLLECT_DEADLINE, &RUNNING, |_| {})
+    let defs: Vec<ProviderDef> = registry::providers()
+        .into_iter()
+        .map(|mut def| {
+            if !sources.contains(&def.source) {
+                def.read = Read::Plain(skip);
+            }
+            def
+        })
+        .collect();
+    collect_all(&defs, COLLECT_DEADLINE, &RUNNING, |_| {})
 }
 
 /// The panel waits 60 s for a refresh; collection stops waiting before that.
 const COLLECT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(50);
 
 pub(super) fn collect_all(
-    collects: [fn() -> Collected; PROVIDER_COUNT],
+    defs: &[ProviderDef],
     deadline: std::time::Duration,
-    running: &'static [AtomicBool; PROVIDER_COUNT],
+    running: &'static Mutex<BTreeSet<String>>,
     on_partial: impl Fn(&UsageSnapshot),
 ) -> UsageSnapshot {
-    let mut results: [Option<Collected>; PROVIDER_COUNT] = Default::default();
+    let busy = || running.lock().unwrap_or_else(|p| p.into_inner());
+    let mut results: Vec<Option<Collected>> = vec![None; defs.len()];
     let (tx, rx) = std::sync::mpsc::channel::<(usize, Collected)>();
-    for (index, collect) in collects.into_iter().enumerate() {
-        let def = &PROVIDERS[index];
-        if running[index].swap(true, Ordering::SeqCst) {
+    for (index, def) in defs.iter().enumerate() {
+        if !busy().insert(def.id.clone()) {
             results[index] = Some(Err(ProviderError::Io(format!(
                 "{} is still answering an earlier refresh",
                 def.name
             ))));
             continue;
         }
-        let source = def.source;
+        let def = def.clone();
         let tx = tx.clone();
         std::thread::spawn(move || {
-            let result = std::panic::catch_unwind(collect)
-                .unwrap_or_else(|_| Err(ProviderError::Io(format!("{source} collector panicked"))));
-            running[index].store(false, Ordering::SeqCst);
+            let read = std::panic::AssertUnwindSafe(|| def.collect());
+            let result = std::panic::catch_unwind(read).unwrap_or_else(|_| {
+                Err(ProviderError::Io(format!("{} collector panicked", def.id)))
+            });
+            running
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .remove(&def.id);
             let _ = tx.send((index, result));
         });
     }
@@ -73,26 +83,25 @@ pub(super) fn collect_all(
         let Ok((index, result)) = rx.recv_timeout(left) else {
             break;
         };
-        log_result(PROVIDERS[index].source, &result);
+        log_result(&defs[index].id, &result);
         results[index] = Some(result);
         if results.iter().any(Option::is_none) {
-            on_partial(&merge_results(&results));
+            on_partial(&merge_results(defs, &results));
         }
     }
     // Tools still working at the deadline count as failed for this refresh;
     // their threads finish on their own and their answers are dropped.
-    for (index, slot) in results.iter_mut().enumerate() {
+    for (def, slot) in defs.iter().zip(results.iter_mut()) {
         if slot.is_none() {
-            let source = PROVIDERS[index].source;
-            log!("[tokai] provider {source} timed out");
+            log!("[tokai] provider {} timed out", def.id);
             *slot = Some(Err(ProviderError::Io(format!(
                 "{} did not answer in {} s",
-                PROVIDERS[index].name,
+                def.name,
                 deadline.as_secs()
             ))));
         }
     }
-    merge_results(&results)
+    merge_results(defs, &results)
 }
 
 fn log_result(source: &str, result: &Collected) {

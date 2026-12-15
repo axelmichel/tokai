@@ -1,6 +1,6 @@
 //! Auto Fix: Token Furnace's `runFixConfig`, for the repairs the user ticks.
 //!
-//! `plan` works on text only and writes nothing. `apply` copies every file it
+//! `plan` (in `plan.rs`) works on text only and writes nothing. `apply` copies every file it
 //! will change to `<file>.tokai-backup` (`.1`, `.2`, … when taken) before it
 //! writes any of them. Existing lower caps and a pinned model stay as they are.
 //! JSON keeps its key order; TOML keeps its comments and layout.
@@ -12,29 +12,32 @@ use serde_json::{Map, Value};
 use toml_edit::{DocumentMut, Item};
 
 use super::{
-    Inputs, CLAUDE_CONTEXT, CODEX_CONTEXT, LOW_EFFORTS, SUBAGENT_CAP, SUBAGENT_DEPTH,
-    TOOL_CONCURRENCY,
+    CLAUDE_CONTEXT, CODEX_CONTEXT, LOW_EFFORTS, SUBAGENT_CAP, SUBAGENT_DEPTH, TOOL_CONCURRENCY,
 };
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Repair {
-    pub id: &'static str,
+    pub id: String,
     pub tool: &'static str,
     pub label: String,
     pub detail: &'static str,
+    /// Claude Code with several folders: which one this repair writes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub account_label: String,
 }
 
 const KEEP_LOWER: &str = "An existing lower limit stays.";
 const DEPTH_NOTE: &str =
     "Some versions reject this setting or stop spawning subagents; check after an upgrade.";
 
-fn repairs() -> [Repair; 9] {
-    let r = |id, tool, label: String, detail| Repair {
-        id,
+pub(super) fn repairs() -> [Repair; 9] {
+    let r = |id: &str, tool, label: String, detail| Repair {
+        id: id.into(),
         tool,
         label,
         detail,
+        account_label: String::new(),
     };
     [
         r("claude-context", "claude", format!("Context limit: {}k tokens", CLAUDE_CONTEXT / 1000), "Sets autoCompactWindow, and the saved CLAUDE_CODE_AUTO_COMPACT_WINDOW if there is one."),
@@ -63,54 +66,6 @@ pub(crate) struct Applied {
     pub updated: Vec<String>,
 }
 
-/// Repairs that would change a file now. One that cannot be planned (a broken
-/// file) stays listed, so applying it reports the error.
-pub(super) fn pending(inputs: &Inputs) -> Vec<Repair> {
-    repairs()
-        .into_iter()
-        .filter(|r| {
-            let installed = if r.tool == "claude" {
-                inputs.claude.is_some()
-            } else {
-                inputs.codex.is_some()
-            };
-            installed
-                && plan(inputs, &[r.id.to_string()]).map_or(true, |changes| !changes.is_empty())
-        })
-        .collect()
-}
-
-/// What the selected repairs would write. Nothing is written here.
-pub(super) fn plan(inputs: &Inputs, ids: &[String]) -> Result<Vec<Change>, String> {
-    let known = repairs();
-    if let Some(bad) = ids
-        .iter()
-        .find(|id| !known.iter().any(|r| r.id == id.as_str()))
-    {
-        return Err(format!("unknown repair {bad}"));
-    }
-    let on = |id: &str| ids.iter().any(|s| s == id);
-    type Writer = fn(Option<&str>, &dyn Fn(&str) -> bool) -> Result<Option<String>, String>;
-    let tools: [(&str, Option<&super::ConfigFile>, Writer); 2] = [
-        ("claude-", inputs.claude.as_ref(), claude),
-        ("codex-", inputs.codex.as_ref(), codex),
-    ];
-    let mut changes = Vec::new();
-    for (prefix, file, write) in tools {
-        let Some(file) = file.filter(|_| ids.iter().any(|id| id.starts_with(prefix))) else {
-            continue;
-        };
-        let after = write(file.text.as_deref(), &on)
-            .map_err(|e| format!("{}: {e}", file.path.display()))?;
-        changes.extend(after.map(|after| Change {
-            path: file.path.clone(),
-            before: file.text.clone(),
-            after,
-        }));
-    }
-    Ok(changes)
-}
-
 /// A whole number from 0 to `cap`, as a number or a numeric string.
 fn within_cap(v: Option<&Value>, cap: i64) -> bool {
     let n = match v {
@@ -122,7 +77,10 @@ fn within_cap(v: Option<&Value>, cap: i64) -> bool {
 }
 
 /// The new `settings.json`, or `None` when nothing changes.
-fn claude(text: Option<&str>, on: &dyn Fn(&str) -> bool) -> Result<Option<String>, String> {
+pub(super) fn claude(
+    text: Option<&str>,
+    on: &dyn Fn(&str) -> bool,
+) -> Result<Option<String>, String> {
     let mut root: Map<String, Value> = match text {
         None => Map::new(),
         Some(t) => match serde_json::from_str(t) {
@@ -205,7 +163,10 @@ fn set(table: &mut Item, key: &str, value: toml_edit::Value) {
 }
 
 /// The new `config.toml`, or `None` when nothing changes.
-fn codex(text: Option<&str>, on: &dyn Fn(&str) -> bool) -> Result<Option<String>, String> {
+pub(super) fn codex(
+    text: Option<&str>,
+    on: &dyn Fn(&str) -> bool,
+) -> Result<Option<String>, String> {
     let before = text.unwrap_or_default();
     let mut doc: DocumentMut = before
         .parse()

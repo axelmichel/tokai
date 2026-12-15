@@ -8,6 +8,7 @@ use std::fs;
 
 use serde_json::Value;
 
+use super::homes::ClaudeHome;
 use crate::providers::{AccountMode, AccountPocket, IndividualTier};
 
 #[derive(Debug, Clone, Default)]
@@ -29,13 +30,14 @@ pub(super) struct ResolvedAccount {
     pub no_session_plan: bool,
 }
 
-pub(super) fn load_account_signals() -> AccountSignals {
+/// What the folder's `.claude.json` says about its account. The Anthropic
+/// CLI's Console profiles are machine-wide, so they count for the default folder only.
+pub(super) fn load_account_signals(folder: &ClaudeHome) -> AccountSignals {
     let mut signals = AccountSignals::default();
-    let Ok(home) = crate::providers::paths::home() else {
-        return signals;
-    };
-
-    if let Ok(raw) = fs::read_to_string(home.join(".claude.json")) {
+    let raw = folder
+        .claude_json()
+        .and_then(|path| fs::read_to_string(path).ok());
+    if let Some(raw) = raw {
         if let Ok(root) = serde_json::from_str::<Value>(&raw) {
             signals.organization_type = json_str(&root, "/oauthAccount/organizationType");
             signals.plan_display_name = json_str(&root, "/oauthAccount/planDisplayName");
@@ -55,6 +57,12 @@ pub(super) fn load_account_signals() -> AccountSignals {
         }
     }
 
+    let Some(home) = crate::providers::paths::home()
+        .ok()
+        .filter(|_| folder.is_default())
+    else {
+        return signals;
+    };
     // The Anthropic CLI keeps profiles under ~/.config on every OS; also look in
     // the platform config folder (Library/Application Support, AppData).
     let mut config_dirs = vec![home.join(".config").join("anthropic").join("configs")];

@@ -6,8 +6,8 @@ use serde_json::Value;
 use toml_edit::DocumentMut;
 
 use super::{
-    Check, Inputs, CLAUDE_CONTEXT, CODEX_CONTEXT, LOW_EFFORTS, MEMORY_INDEX_LINES, SUBAGENT_CAP,
-    SUBAGENT_DEPTH, TOOL_CONCURRENCY,
+    Check, ClaudeFolder, Inputs, CLAUDE_CONTEXT, CODEX_CONTEXT, LOW_EFFORTS, MEMORY_INDEX_LINES,
+    SUBAGENT_CAP, SUBAGENT_DEPTH, TOOL_CONCURRENCY,
 };
 
 struct Rule {
@@ -46,8 +46,8 @@ fn check(rule: &Rule, value: String, target: String, ok: bool, detail: String) -
         target,
         ok,
         detail,
-        repair: Some(rule.id),
-        file: String::new(),
+        repair: Some(rule.id.into()),
+        ..Check::default()
     }
 }
 
@@ -108,10 +108,13 @@ fn k(n: i64) -> String {
     format!("{}k", n / 1000)
 }
 
-pub(super) fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Check> {
-    let Some(file) = &inputs.claude else {
-        return Vec::new();
-    };
+/// One Claude Code folder's checks.
+pub(super) fn folder_checks(
+    folder: &ClaudeFolder,
+    process_env: &HashMap<String, String>,
+    errors: &mut Vec<String>,
+) -> Vec<Check> {
+    let file = &folder.file;
     let settings = match file.text.as_deref().map(serde_json::from_str::<Value>) {
         None => Value::Object(serde_json::Map::new()),
         Some(Ok(v)) if v.is_object() => v,
@@ -123,7 +126,7 @@ pub(super) fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Ch
             return Vec::new();
         }
     };
-    let env = |key| claude_env(&settings, &inputs.env, key);
+    let env = |key| claude_env(&settings, process_env, key);
     let rule = |id, name, key| Rule {
         id,
         tool: "claude",
@@ -131,7 +134,7 @@ pub(super) fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Ch
         key,
     };
 
-    let window = compact_window(&settings, &inputs.env);
+    let window = compact_window(&settings, process_env);
     let ok = window.is_some_and(|(n, _, _)| within_context(n, CLAUDE_CONTEXT));
     let detail = match window {
         None => format!("autoCompactWindow is unset: compaction waits for the model window (about 1M on 1M models). Set \"autoCompactWindow\": {CLAUDE_CONTEXT}."),
@@ -185,7 +188,7 @@ pub(super) fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Ch
         },
     ));
     let mut checks = with_file(checks, &file.path);
-    checks.extend(memory_checks(&inputs.memory));
+    checks.extend(memory_checks(&folder.memory));
     checks
 }
 
@@ -228,6 +231,7 @@ pub(super) fn memory_checks(memory: &[(String, usize)]) -> Vec<Check> {
             detail: format!("{path} has {n} lines: lines after {MEMORY_INDEX_LINES} are not loaded, so those memories are invisible. Shorten it and move detail into topic files."),
             repair: None,
             file: super::shown_path(std::path::Path::new(path)),
+            ..Check::default()
         })
         .collect();
     if rows.is_empty() && !memory.is_empty() {
@@ -241,7 +245,7 @@ pub(super) fn memory_checks(memory: &[(String, usize)]) -> Vec<Check> {
             ok: true,
             detail: format!("Every MEMORY.md is within {MEMORY_INDEX_LINES} lines: ok."),
             repair: None,
-            file: String::new(),
+            ..Check::default()
         });
     }
     rows

@@ -15,14 +15,13 @@
 //! or conversations whose last event falls in the window.
 
 use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::tail::{has, last_event, lines, modified, read_tail, read_window, TAIL_BYTES};
+use super::tail::{has, last_event, lines, read_tail, read_window, TAIL_BYTES};
 use super::{agents, agy, claude, codex, leaks, opencode, recent_jsonl};
 use crate::providers::timefmt::{now_unix_ms, parse_iso_to_unix};
 
@@ -42,6 +41,9 @@ const TITLE_CHARS: usize = 80;
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActiveSession {
     pub source: String,
+    /// Claude Code: the account's folder key ("" for the default, left out).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub account: String,
     pub id: String,
     /// The session's own name, or the start of its first prompt (80 characters at most).
     pub title: String,
@@ -80,7 +82,7 @@ type Source = fn(now: i64, deadline: Instant) -> (Vec<ActiveSession>, bool);
 
 const SOURCES: &[(&str, Source)] = &[
     ("claude", |now, deadline| {
-        from_files(now, deadline, claude_files, claude_session)
+        from_files(now, deadline, claude::session_files, claude_session)
     }),
     ("codex", |now, deadline| {
         from_files(now, deadline, codex_files, codex_session)
@@ -142,30 +144,6 @@ fn from_files(
 }
 
 // --- Claude Code ---------------------------------------------------------
-
-/// Top-level transcripts only: sub-agent files live in nested folders and belong to their parent.
-fn claude_files(since: i64) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for root in claude::roots() {
-        let Ok(projects) = fs::read_dir(root) else {
-            continue;
-        };
-        for project in projects.flatten() {
-            let Ok(files) = fs::read_dir(project.path()) else {
-                continue;
-            };
-            for file in files.flatten() {
-                let path = file.path();
-                if path.extension().is_some_and(|e| e == "jsonl")
-                    && modified(&file).is_some_and(|m| m >= since)
-                {
-                    out.push(path);
-                }
-            }
-        }
-    }
-    out
-}
 
 #[derive(Default)]
 struct Meta {
@@ -305,6 +283,7 @@ fn claude_session(path: &Path, now: i64, last_at: i64) -> Option<ActiveSession> 
     let (_, model, context_tokens) = newest.unwrap_or((0, String::new(), 0));
     Some(ActiveSession {
         source: "claude".into(),
+        account: claude::account_of(path, &claude::roots()),
         id: file_stem(path),
         title: meta
             .custom_title
@@ -378,6 +357,7 @@ fn codex_session(path: &Path, now: i64, last_at: i64) -> Option<ActiveSession> {
     let id = meta.id.unwrap_or_else(|| file_stem(path));
     Some(ActiveSession {
         source: "codex".into(),
+        account: String::new(),
         title: codex::thread_name(&id)
             .or(meta.prompt)
             .unwrap_or_else(|| "Untitled session".into()),
@@ -423,6 +403,7 @@ pub(super) fn short_title(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn a_half_written_last_record_does_not_hide_the_session() {
