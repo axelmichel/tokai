@@ -370,7 +370,7 @@
 
           <section id="checkup-settings" aria-labelledby="checkup-settings-title">
             <h3 id="checkup-settings-title">Settings checks<a class="anchor" href="#checkup-settings" aria-label="Link to this section">#</a></h3>
-            <p>Claude Code's <code>settings.json</code> is read from <code>~/.claude</code> (or <code>~/.config/claude</code>, or <code>CLAUDE_CONFIG_DIR</code>); Codex's <code>config.toml</code> from <code>~/.codex</code> (or <code>CODEX_HOME</code>).</p>
+            <p>Claude Code's <code>settings.json</code> is read from <code>~/.claude</code> (or <code>~/.config/claude</code>), and from every other Claude Code config folder (<code>CLAUDE_CONFIG_DIR</code>, <code>~/.claude-*</code>, or one added in Settings), each with its own card; Codex's <code>config.toml</code> from <code>~/.codex</code> (or <code>CODEX_HOME</code>).</p>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>Tool</th><th>Check</th><th>Setting</th><th>Target</th></tr></thead>
@@ -505,6 +505,9 @@
             <li><strong>A ring per tool</strong>, off by default: a usage ring for each tool in place of the Tokai icon, and under it a switch per tool. What the rings show is under <a href="#start-tray">Tray, shortcut and start at login</a>.</li>
             <li><strong>Start at login</strong>, the same switch as in the tray menu.</li>
           </ul>
+
+          <h3 id="settings-claude-accounts">Claude Code accounts</h3>
+          <p>Each Claude Code config folder is its own Claude account: <code>~/.claude</code>, the folder <code>CLAUDE_CONFIG_DIR</code> names, and every <code>~/.claude-*</code> folder Claude Code has used. With two or more, the All tab has a card per account, the Claude tab a picker, and Analytics lists them under Claude Code; each has its own limits, alerts, tray ring, token history and Checkup. This section names a folder (<code>~/.claude-work</code> is “work” until you rename it), hides one, or adds a folder Tokai does not find. Sign-ins stay read-only. More in <a href="https://github.com/rsaz/tokai/blob/main/docs/claude-accounts.md#several-claude-accounts">Claude accounts</a>.</p>
 
           <h3 id="notifications">Notifications</h3>
           <p>Off until you switch on <strong>Desktop notifications</strong>. Alerts are checked on every refresh, also while Tokai sits in the tray, and each fires once per limit and window, even across restarts.</p>

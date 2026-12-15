@@ -14,11 +14,16 @@ Place collectors under:
 
 ```text
 src-tauri/src/providers/
-  snapshot.rs          # UsageSnapshot IPC contract
-  mod.rs               # UsageProvider trait + merge
-  collect.rs           # all providers in parallel with a deadline; a read still running is skipped, never started twice
-  claude/oauth.rs      # live GET /api/oauth/usage (preferred)
-  claude/local.rs      # ~/.claude.json cache (fallback)
+  snapshot.rs          # UsageSnapshot IPC contract (claudeAccounts: each Claude account's own account, hero and models)
+  mod.rs               # UsageProvider trait, ProviderBundle, read-only guard
+  registry.rs          # the entries a refresh reads: one per Claude account (claude-code, claude-code@<key>), then the other tools
+  merge.rs             # answers -> one snapshot; the first Claude account fills the top-level account and kpis
+  hero.rs              # one Claude account's hero ring and panel figures
+  collect.rs           # all providers in parallel with a deadline; a read still running is skipped, never started twice (keyed by entry id)
+  claude/homes.rs      # Claude Code config folders, one per account: ~/.claude, CLAUDE_CONFIG_DIR, ~/.claude-*, Settings; each folder's sign-in file or Keychain item (`Claude Code-credentials[-<sha256(dir)[..8]>]`), .claude.json and transcripts
+  claude/folders.rs    # Settings → Claude Code accounts: extra, hidden and named folders (<config>/tokai/claude-accounts.json)
+  claude/oauth.rs      # live GET /api/oauth/usage (preferred), cached per folder
+  claude/local.rs      # the folder's .claude.json cache (fallback)
   claude/console_cost.rs # API row: Console spend from /v1/organizations/analytics/cost with Tokai's own Admin key (opt-in, Settings)
   codex/mod.rs         # live GET chatgpt.com/backend-api/wham/usage, session-log fallback
   codex/map.rs         # 5-hour / weekly windows, credits, ChatGPT plan -> account type
@@ -31,7 +36,7 @@ src-tauri/src/providers/
   meter.rs             # shared bundle for plans that report only percent meters
   reset_feed.rs        # public agentresets.com feed (no sign-in), read only while its opt-in alerts are on
   history/             # measured token history for Analytics (get_usage_history)
-    claude.rs          #   Claude Code transcripts, deduped by message id + request id; files read on up to 8 threads, counted in file order
+    claude.rs          #   Claude Code transcripts of every shown folder, totals kept per folder and tagged with the account (`account` on buckets and sessions); deduped by message id + request id; files read on up to 8 threads, counted in file order
     claude_line.rs     #   one typed parse per transcript line (tokens, project, leak counts); tool inputs other than a shell command are skipped, never built
     codex.rs           #   Codex session logs, deltas of running totals
     cursor.rs          #   Cursor dashboard usage events
@@ -45,7 +50,7 @@ src-tauri/src/providers/
     stats.rs           #   per-session stats on each history file cursor: active slots (agent peaks) and lifetime leak counts (Checkup ranking)
 ```
 
-Checkup (Analytics → Checkup) lives outside `providers/` in `src-tauri/src/checkup/`: `judge.rs` checks Claude Code `settings.json` and Codex `config.toml` against Token Furnace's targets; `repair.rs` is Auto Fix. Auto Fix is the only code that writes another tool's file: only those two settings files, only on an explicit click, always after a `<file>.tokai-backup[.n]` copy. It never touches sign-ins.
+Checkup (Analytics → Checkup) lives outside `providers/` in `src-tauri/src/checkup/`: `judge.rs` checks each Claude Code folder's `settings.json` and Codex `config.toml` against Token Furnace's targets; `plan.rs` picks the file each repair writes (ids `claude-…@<key>` for a folder other than the default) and `repair.rs` writes it (Auto Fix). Auto Fix is the only code that writes another tool's file: only those settings files, only on an explicit click, always after a `<file>.tokai-backup[.n]` copy. It never touches sign-ins.
 
 **No telemetry.** Tokai sends no usage data: no counters, no analytics, no Tokai server. How it is used is read only from what GitHub already records (downloads per release file, `latest.json` update checks, stars, traffic): `.github/workflows/stats.yml` keeps a weekly snapshot on the `stats` branch (`scripts/stats-snapshot.mjs`) and the site's Numbers page is built from them (`scripts/numbers-page.mjs`; the nav's GitHub button shows the star count, filled in at build). Any future in-app telemetry would be a separate decision: opt-in, off by default, showing the exact payload, and written here first.
 

@@ -62,6 +62,40 @@ Team and Enterprise replace **Individual** as the shape on the chip.
 - Org-wide member dashboards and Admin Analytics are separate from the Claude Code OAuth usage endpoint.
 - Tokai’s Team/Enterprise UI slots exist; full org Admin wiring is still incomplete.
 
+## Several Claude accounts
+
+Claude Code keeps everything for one sign-in in a config folder: `~/.claude` by default, or the folder `CLAUDE_CONFIG_DIR` names (`CLAUDE_CONFIG_DIR=~/.claude-work claude`). Tokai shows each folder as its own Claude account.
+
+Where Tokai looks:
+
+- `~/.claude`, plus `~/.config/claude` (the XDG folder newer versions use) as part of the default account.
+- The folder `CLAUDE_CONFIG_DIR` names in Tokai's own environment.
+- Every `~/.claude-*` folder that holds a `.claude.json` or a `projects` folder, so a folder Claude Code has used.
+- Folders added under **Settings → Claude Code accounts**. That section also names a folder and hides one; it is saved in `claude-accounts.json` in Tokai's config folder.
+
+What each folder has of its own:
+
+| | `~/.claude` | Any other folder |
+| --- | --- | --- |
+| Sign-in (Linux, Windows) | `~/.claude/.credentials.json` | `<folder>/.credentials.json` |
+| Sign-in (macOS) | Keychain item `Claude Code-credentials` | Keychain item `Claude Code-credentials-<key>`, with `<key>` the first 8 hex digits of the SHA-256 of the folder path, as Claude Code names it |
+| Plan and account hints | `~/.claude.json` | `<folder>/.claude.json` |
+| Live usage cache | `~/.cache/tokai/claude-usage.json` | `~/.cache/tokai/claude-usage-<key>.json` |
+| Transcripts (token history) | `~/.claude/projects`, `~/.config/claude/projects` | `<folder>/projects` |
+| Checkup and Auto Fix | `~/.claude/settings.json` | `<folder>/settings.json` |
+
+How it shows:
+
+- With one account nothing changes. With two or more, each is an entry of its own, named `Claude Code · <name>`: the folder name without `.claude-` (`~/.claude-work` is `work`, `~/.claude` is `default`) unless Settings gives it another.
+- The All tab has a card per account, and the Claude tab a picker for the account it shows: its own account chips, hero ring and model rows.
+- Each account's limits, alerts, tray ring and "Use … now" suggestion are its own. Analytics lists the accounts under Claude Code; picking one filters tokens, Live and Active agents to it, and each Live curve uses only its own account's tokens.
+- Checkup lists each folder's settings and memory indexes, and Auto Fix writes each folder's own `settings.json`.
+- Two folders signed in to the same account (the same `oauthAccount.accountUuid` in their `.claude.json`) show as one entry, the first folder's; the other's tokens count there. Checkup still reads both.
+- The Console API row stays on the default account: Tokai keeps one Console Admin key.
+- A folder that is not signed in says how to sign it in: `CLAUDE_CONFIG_DIR=~/.claude-work claude /login`.
+
+Every read stays read-only: Tokai never refreshes, rewrites or deletes any folder's sign-in.
+
 ## Limit resets
 
 Anthropic grants occasional one-off limit resets (for example a model launch reset). Tokai reads them from the same check Claude Code makes:
@@ -79,7 +113,7 @@ GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1
 Claude Code polls `/api/oauth/usage` too, and the endpoint rate-limits hard. Tokai keeps its own load low:
 
 - It reads the endpoint at most every **3 minutes**; refreshes in between reuse the last live result.
-- The last live result (and the last good reset grants) are kept in `~/.cache/tokai/claude-usage.json`: percentages only, no tokens. A restart or a 429 shows that, not Claude Code's older `~/.claude.json` cache.
+- The last live result (and the last good reset grants) are kept in `~/.cache/tokai/claude-usage.json` (`claude-usage-<key>.json` for [another config folder](#several-claude-accounts)): percentages only, no tokens. A restart or a 429 shows that, not Claude Code's older `~/.claude.json` cache.
 - After a 429 it waits for `Retry-After` (5 minutes when absent), across restarts.
 - Figures older than 10 minutes get an **"as of 12h ago"** label on the card and the tab, so stale numbers never pass as live.
 
@@ -95,7 +129,7 @@ Preferred path (same idea as Claude Code’s `/usage` screen):
 GET https://api.anthropic.com/api/oauth/usage
 ```
 
-- Auth: Claude Code's bearer token (`claudeAiOauth.accessToken`): `~/.claude/.credentials.json` on Linux and Windows (`%USERPROFILE%\.claude`), the **`Claude Code-credentials` Keychain item** on macOS
+- Auth: Claude Code's bearer token (`claudeAiOauth.accessToken`): `~/.claude/.credentials.json` on Linux and Windows (`%USERPROFILE%\.claude`), the **`Claude Code-credentials` Keychain item** on macOS. Another config folder has its own (see [Several Claude accounts](#several-claude-accounts)).
 - Headers: `anthropic-beta: oauth-2025-04-20`, Claude Code User-Agent
 - **Read-only.** Tokai never refreshes or rewrites Claude Code's sign-in, so it cannot sign Claude Code out. The token lasts hours and Claude Code renews it whenever it runs. While it is expired (or answers 401), Tokai shows the last live result with its age, then the local cache.
 
