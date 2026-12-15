@@ -55,3 +55,16 @@
 .claude-folder .setting__text {
   flex: 1 1 auto;
 }
+
+/* Token charts: a further Claude account keeps Claude's color in another shade. */
+.series-claude.series-alt-1 {
+  background: color-mix(in srgb, var(--series-claude) 55%, var(--tokai-fg));
+}
+
+.series-claude.series-alt-2 {
+  background: color-mix(in srgb, var(--series-claude) 55%, var(--tokai-bg));
+}
+
+.series-claude.series-alt-3 {
+  background: color-mix(in srgb, var(--series-claude) 30%, var(--tokai-fg));
+}

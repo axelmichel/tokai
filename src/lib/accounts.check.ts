@@ -5,6 +5,8 @@
 
 import { accountLabel, accountOf, claudeView, owns, pendingFor, withAccount } from "./accounts.ts";
 import { tokensBetween, weeklyOf } from "./burn.ts";
+import { byModel, columns } from "./history.ts";
+import { chartSeries, seriesShares } from "./series.ts";
 import { trayRings } from "./trayRings.ts";
 import type { HourBucket, ProviderUsage, UsageSnapshot } from "./types.ts";
 import { keepLastFigures, sourceStatus } from "./usageRows.ts";
@@ -40,7 +42,7 @@ const work = claude("claude-code@e2f85c65", "Claude Code · work", { limits: [we
 const view = (provider: string, key: string, planLabel: string) => ({
   provider,
   key,
-  label: key || "default",
+  label: key ? "work" : "default",
   folder: key ? "~/.claude-work" : "~/.claude",
   account: { mode: "individual", tier: "max", planLabel, planMode: "on_plan", planModeNote: "", pockets: [] },
   kpis: { primaryLabel: "Weekly · all models", primaryUsedPercent: key ? 80 : 40 },
@@ -109,6 +111,25 @@ assert(rings.map((r) => r.id).join() === "claude,claude@e2f85c65", `tray ring id
 // Use-first ranks cards by entry.
 const first = { id: work.id } as UseFirst;
 assert(orderByUseFirst(["claude-code", work.id, "codex"], [first])[0] === work.id, "use-first ranks by entry");
+
+// Tokens by day, share and models split by account.
+const today = new Date(now * 1000);
+const series = chartSeries(both, buckets, "claude", null);
+assert(
+  series.map((x) => `${x.key}:${x.name}`).join() === "claude:Claude Code · default,claude@e2f85c65:Claude Code · work",
+  `series: ${series.map((x) => x.key)}`,
+);
+assert(series[1].alt === 1, "the second account keeps the first's color");
+const day = columns(buckets, "7d", today).find((c) => c.total > 0);
+assert(day?.bySource.claude === 10 && day.bySource["claude@e2f85c65"] === 7, "a day column mixed the accounts");
+assert(byModel(buckets).length === 2, "one model row per account");
+assert(
+  seriesShares(buckets, series)
+    .map((p) => p.tokens)
+    .join() === "10,7",
+  "share by account",
+);
+assert(chartSeries(both, buckets, "claude", "e2f85c65").length === 1, "a picked account draws only itself");
 
 if (failures.length) throw new Error(`accounts checks failed:\n${failures.join("\n")}`);
 console.log("accounts checks passed");

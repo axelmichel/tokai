@@ -1,11 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { ModelMark } from "../../components/icons";
-import { type Column, compact, type ModelRow, modelName } from "../../lib/history";
-import { TOOL_NAMES } from "../../lib/sessions";
-import type { SourceId } from "../../lib/types";
-
-type ProviderSource = Exclude<SourceId, "all">;
-const NAMES: Record<ProviderSource, string> = TOOL_NAMES;
+import { type Column, compact, type ModelRow, modelName, seriesKey } from "../../lib/history";
+import { type Series, seriesClass } from "../../lib/series";
 
 /** Round a maximum up to 1, 2 or 5 times a power of ten, so gridlines land on clean values. */
 function niceMax(max: number): number {
@@ -17,8 +13,8 @@ function niceMax(max: number): number {
   return 10 * power;
 }
 
-/** Stacked columns by source, one per hour or day. Hover or focus a column for its values. */
-export function ColumnChart(props: { cols: Column[]; sources: ProviderSource[] }) {
+/** Stacked columns by series (tool, or Claude account), one per hour or day. Hover or focus a column for its values. */
+export function ColumnChart(props: { cols: Column[]; sources: Series[] }) {
   const [active, setActive] = createSignal<number | null>(null);
   const top = createMemo(() => niceMax(Math.max(0, ...props.cols.map((c) => c.total))));
   const ticks = createMemo(() => [top(), top() / 2, 0]);
@@ -31,8 +27,8 @@ export function ColumnChart(props: { cols: Column[]; sources: ProviderSource[] }
           <For each={props.sources}>
             {(s) => (
               <span class="chart-legend__item">
-                <span class={`chart-legend__swatch series-${s}`} />
-                {NAMES[s]}
+                <span class={`chart-legend__swatch ${seriesClass(s)}`} />
+                {s.name}
               </span>
             )}
           </For>
@@ -64,8 +60,11 @@ export function ColumnChart(props: { cols: Column[]; sources: ProviderSource[] }
                     <div class="col-chart__stack" style={{ height: `${(col.total / top()) * 100}%` }}>
                       <For each={props.sources}>
                         {(s) => (
-                          <Show when={col.bySource[s] > 0}>
-                            <span class={`col-chart__seg series-${s}`} style={{ "flex-grow": col.bySource[s] }} />
+                          <Show when={(col.bySource[s.key] ?? 0) > 0}>
+                            <span
+                              class={`col-chart__seg ${seriesClass(s)}`}
+                              style={{ "flex-grow": col.bySource[s.key] }}
+                            />
                           </Show>
                         )}
                       </For>
@@ -76,9 +75,9 @@ export function ColumnChart(props: { cols: Column[]; sources: ProviderSource[] }
                         <For each={props.sources}>
                           {(s) => (
                             <div class="chart-tip__row">
-                              <span class={`chart-tip__key series-${s}`} />
-                              <strong>{compact(col.bySource[s])}</strong>
-                              <span>{NAMES[s]}</span>
+                              <span class={`chart-tip__key ${seriesClass(s)}`} />
+                              <strong>{compact(col.bySource[s.key] ?? 0)}</strong>
+                              <span>{s.name}</span>
                             </div>
                           )}
                         </For>
@@ -104,8 +103,8 @@ export function ColumnChart(props: { cols: Column[]; sources: ProviderSource[] }
   );
 }
 
-/** One whole (all tokens in range) split by source. */
-export function ShareBar(props: { parts: { source: ProviderSource; tokens: number }[] }) {
+/** One whole (all tokens in range) split by series. */
+export function ShareBar(props: { parts: { series: Series; tokens: number }[] }) {
   const total = () => props.parts.reduce((n, p) => n + p.tokens, 0) || 1;
   const pct = (tokens: number) => Math.round((tokens / total()) * 100);
   return (
@@ -113,14 +112,14 @@ export function ShareBar(props: { parts: { source: ProviderSource; tokens: numbe
       <div
         class="share__bar"
         role="img"
-        aria-label={props.parts.map((p) => `${NAMES[p.source]} ${pct(p.tokens)}%`).join(", ")}
+        aria-label={props.parts.map((p) => `${p.series.name} ${pct(p.tokens)}%`).join(", ")}
       >
         <For each={props.parts}>
           {(part) => (
             <span
-              class={`share__part series-${part.source}`}
+              class={`share__part ${seriesClass(part.series)}`}
               style={{ "flex-grow": part.tokens }}
-              title={`${NAMES[part.source]}: ${compact(part.tokens)} tokens (${pct(part.tokens)}%)`}
+              title={`${part.series.name}: ${compact(part.tokens)} tokens (${pct(part.tokens)}%)`}
             >
               <Show when={pct(part.tokens) >= 12}>{pct(part.tokens)}%</Show>
             </span>
@@ -131,8 +130,8 @@ export function ShareBar(props: { parts: { source: ProviderSource; tokens: numbe
         <For each={props.parts}>
           {(part) => (
             <span class="chart-legend__item">
-              <span class={`chart-legend__swatch series-${part.source}`} />
-              {NAMES[part.source]}
+              <span class={`chart-legend__swatch ${seriesClass(part.series)}`} />
+              {part.series.name}
               <span class="chart-legend__value">{compact(part.tokens)}</span>
             </span>
           )}
@@ -197,7 +196,13 @@ export function Heatmap(props: { grid: number[][] }) {
   );
 }
 
-export function ModelsTable(props: { rows: ModelRow[]; total: number; compactView?: boolean }) {
+/**
+ * Tokens per model. With several Claude accounts a model has a row per account,
+ * named after it and drawn in its shade (`series`: the chart's series).
+ */
+export function ModelsTable(props: { rows: ModelRow[]; total: number; series: Series[]; compactView?: boolean }) {
+  const seriesOf = (row: ModelRow) => props.series.find((s) => s.key === seriesKey(row));
+  const accountName = (row: ModelRow) => seriesOf(row)?.name.split(" · ")[1];
   return (
     <Show when={props.rows.length} fallback={<p class="chart-empty">No model usage in this range.</p>}>
       <table class="model-table">
@@ -225,6 +230,7 @@ export function ModelsTable(props: { rows: ModelRow[]; total: number; compactVie
                     <div class="model-table__model" title={row.model}>
                       <ModelMark source={row.source} />
                       {modelName(row.model)}
+                      <Show when={accountName(row)}>{(name) => <span class="account-label">{name()}</span>}</Show>
                     </div>
                   </td>
                   <td class="num">{compact(row.requests)}</td>
@@ -238,7 +244,10 @@ export function ModelsTable(props: { rows: ModelRow[]; total: number; compactVie
                   <td>
                     <div class="model-table__bar-wrap">
                       <span class="meter meter--share">
-                        <span class={`meter__fill series-${row.source}`} style={{ width: `${share()}%` }} />
+                        <span
+                          class={`meter__fill ${seriesClass(seriesOf(row) ?? { source: row.source, alt: 0 })}`}
+                          style={{ width: `${share()}%` }}
+                        />
                       </span>
                       <span class="model-table__bar-label">{share()}%</span>
                     </div>

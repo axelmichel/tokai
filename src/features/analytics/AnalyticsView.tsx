@@ -25,7 +25,7 @@ import {
   storeLayout,
 } from "../../lib/layout";
 import "../../styles/attention.css";
-import { legendSources, sourceShares } from "../../lib/presentSources";
+import { chartSeries, seriesShares } from "../../lib/series";
 import { TOOL_NAMES } from "../../lib/sessions";
 import type { Appearance } from "../../lib/theme";
 import type { AnalyticsSection, AnalyticsTab, SourceId, UsageHistory, UsageSnapshot } from "../../lib/types";
@@ -139,9 +139,9 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
   const cols = createMemo(() => columns(slice(), range()));
   const models = createMemo(() => byModel(slice()));
   const grid = createMemo(() => weekGrid(slice()));
-  const shares = createMemo(() => sourceShares(slice()));
   const providers = createMemo(() => props.snapshot.providers.filter(shows));
-  const shownSources = createMemo(() => legendSources(props.snapshot, slice(), source()));
+  const shownSources = createMemo(() => chartSeries(props.snapshot, slice(), source(), account()));
+  const shares = createMemo(() => seriesShares(slice(), shownSources()));
   const rangeText = () => (range() === "today" ? "today" : range() === "7d" ? "last 7 days" : "last 30 days");
 
   const cardData: CardData = {
