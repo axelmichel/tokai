@@ -17,5 +17,10 @@
         "shadow": false
       }
     ]
+  },
+  "bundle": {
+    "macOS": {
+      "signingIdentity": "-"
+    }
   }
 }
