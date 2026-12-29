@@ -284,14 +284,15 @@
             </figure>
 
             <h4 id="burn-rate">Burn rate</h4>
-            <p>How fast you are using a weekly limit, against the pace that would last exactly until it resets. With more than one limit to show, pick one at the top right.</p>
+            <p>How fast you are using a weekly limit, against the pace that would last exactly until it resets. With one tool picked in the sidebar you see that tool's gauge; when it has several limits, pick one from the list at the top of the card.</p>
             <ul>
               <li><strong>%/h</strong> is your current use of the limit per hour. Tokai measures your tokens over the last hour or so and converts them to percent with the ratio between the limit's live percent and the tokens it measured since the week started.</li>
               <li><strong>ideal</strong> is what is left divided by the hours to the reset.</li>
               <li>The chip, such as <strong>“4.1× the sustainable pace”</strong>, is the one divided by the other: green at or under 1×, yellow above, red above 2×.</li>
             </ul>
             <p>It is an estimate, labelled as one.</p>
-            <p><strong>Cursor</strong> bills monthly and has several limits (Cursor models, Other models, Grok Bot weekly), each picked on its own, with Cursor or with All Sources picked in the sidebar. Cursor's records do not say which limit a token counted against, so its gauge comes from the meter alone: <strong>%/h</strong> is the average since the limit's window began, with no tokens per hour.</p>
+            <p>With <strong>All Sources</strong> picked, every tool has its own needle on one gauge, in the tool's color. Tools reset at different times, so a needle shows how many times its own sustainable pace a tool burns, not %/h. <strong>1×</strong> is the mark at the top: left of it a tool lasts to its reset, right of it the tool runs out first. The scale ends at 10×, and a needle past it stops there. The legend has each tool's true figure and its %/h. A tool whose limit is spent, unused or not measurable yet gets no needle, and the legend says why.</p>
+            <p><strong>Cursor</strong> bills monthly and has several limits (Cursor models, Other models, Grok Bot weekly), each picked on its own with Cursor picked in the sidebar. With All Sources, its needle is the limit burning fastest against its pace, named in the legend. Cursor's records do not say which limit a token counted against, so its gauge comes from the meter alone: <strong>%/h</strong> is the average since the limit's window began, with no tokens per hour.</p>
 
             <h4 id="quota">Quota</h4>
             <p>Every tool's weekly limit, and each of Cursor's limits, on a calendar from 0 to 100%:</p>

@@ -1,33 +1,19 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
-import { type Burn, burnAverage, burnNow, spanText, type Weekly } from "../../lib/burn";
+import { type Burn, spanText, type Weekly } from "../../lib/burn";
+import { burnOf } from "../../lib/burnNeedles";
 import { compact } from "../../lib/history";
 import { labelText, t } from "../../lib/i18n";
-import { decimal } from "../../lib/language";
 import { cardTitle } from "../../lib/layout";
 import type { HourBucket } from "../../lib/types";
+import { paceTimes, ratePercent } from "./burnText";
+import { arc, G, polar } from "./gaugeArc";
 import { HOUR, limitKey, limitName, when } from "./liveShared";
 
-/** Analytics → Live's burn-rate gauge for one limit, picked from the drawn limits. */
-
-const G = { w: 240, h: 138, cx: 120, cy: 118, r: 92 };
-
-/** A point on the gauge arc at `f` of the way from the left end (0) to the right end (1). */
-function polar(f: number, r: number): [number, number] {
-  const angle = Math.PI * (1 - f);
-  return [G.cx + r * Math.cos(angle), G.cy - r * Math.sin(angle)];
-}
-
-function arc(from: number, to: number, r = G.r): string {
-  const [x0, y0] = polar(from, r);
-  const [x1, y1] = polar(to, r);
-  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
-}
-
-const pct = (n: number) => decimal(n, n >= 10 ? 1 : 2);
+/** Analytics → Live's burn-rate gauge for one limit, picked from the tool's limits (All Sources: `BurnOverview`). */
 
 /** "ideal 0.61 %/h · 41.2K tokens/h": the tokens only where the tool's records split them. */
 function rateText(b: Burn): string {
-  const ideal = t("burn.idealRate", { rate: pct(b.idealPct) });
+  const ideal = t("burn.idealRate", { rate: ratePercent(b.idealPct) });
   if (b.tokensPerHour === null) return ideal;
   return `${ideal} · ${t("burn.tokensPerHour", { tokens: compact(b.tokensPerHour) })}`;
 }
@@ -50,8 +36,7 @@ export default function BurnGauge(props: { weeklies: Weekly[]; buckets: HourBuck
   const weekly = createMemo(() => props.weeklies.find((w) => limitKey(w) === picked()) ?? props.weeklies[0] ?? null);
   const burn = createMemo(() => {
     const w = weekly();
-    if (!w) return null;
-    return w.meterOnly ? burnAverage(w, props.now) : burnNow(props.buckets, w, props.now);
+    return w ? burnOf(w, props.buckets, props.now) : null;
   });
   const geometry = createMemo(() => {
     const b = burn();
@@ -67,7 +52,7 @@ export default function BurnGauge(props: { weeklies: Weekly[]; buckets: HourBuck
 
   return (
     <>
-      <div class="live__head">
+      <div class="live__head live__head--picker">
         <div>
           <h2 class="card__title">{cardTitle("burn")}</h2>
           <p class="live__sub">
@@ -105,7 +90,7 @@ export default function BurnGauge(props: { weeklies: Weekly[]; buckets: HourBuck
                   class="gauge__svg"
                   viewBox={`0 0 ${G.w} ${G.h}`}
                   role="img"
-                  aria-label={t("burn.chart", { rate: pct(b().ratePct), ideal: pct(b().idealPct) })}
+                  aria-label={t("burn.chart", { rate: ratePercent(b().ratePct), ideal: ratePercent(b().idealPct) })}
                 >
                   <path class="gauge__track" d={arc(0, 1)} />
                   <Show when={geometry()!.fill > 0.004}>
@@ -136,13 +121,13 @@ export default function BurnGauge(props: { weeklies: Weekly[]; buckets: HourBuck
                   <circle class="gauge__hub" cx={G.cx} cy={G.cy} r="5" />
                 </svg>
                 <div class="gauge__value">
-                  {pct(b().ratePct)}
+                  {ratePercent(b().ratePct)}
                   <span> %/h</span>
                 </div>
                 <div class="gauge__ideal-text">{rateText(b())}</div>
                 <Show when={b().multiple !== null}>
                   <div class="gauge__pill" style={{ color: tone() }}>
-                    {t("burn.pace", { times: decimal(b().multiple!, b().multiple! >= 10 ? 0 : 1) })}
+                    {t("burn.pace", { times: paceTimes(b().multiple!) })}
                   </div>
                 </Show>
                 <p class="gauge__foot">{footText(w(), b(), props.now)}</p>

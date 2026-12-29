@@ -1,10 +1,12 @@
 import { createMemo, Show } from "solid-js";
 import { liveView } from "../../lib/burn";
+import { toolBurns } from "../../lib/burnNeedles";
 import type { ProviderUsage, SourceId, UsageHistory } from "../../lib/types";
 import ActiveAgents from "./ActiveAgents";
 import AgentHours from "./AgentHours";
 import AgentPeaks from "./AgentPeaks";
 import BurnGauge from "./BurnGauge";
+import BurnOverview from "./BurnOverview";
 import QuotaCard from "./QuotaChart";
 import "../../styles/live.css";
 
@@ -20,15 +22,21 @@ type LiveCardProps = {
 
 /** One card of the live picture of the plan: burn-rate gauge, weekly quota chart, active agents, agent hours or agent peaks. */
 export default function LiveCard(props: LiveCardProps) {
-  // All sources draws one weekly calendar; a monthly limit is named under it and stays in the burn picker.
+  // All sources draws one weekly calendar; a monthly limit is named under it.
   const view = createMemo(() => liveView(props.providers, props.source === "all"));
   const every = createMemo(() => liveView(props.providers, false).chart);
   const nowSecs = () => props.now / 1000;
   const buckets = () => props.history?.buckets ?? [];
+  // The burn gauge: a needle per tool with All sources, one limit's gauge for one tool.
+  const together = createMemo(() =>
+    props.card === "burn" && props.source === "all" ? toolBurns(props.providers, buckets(), nowSecs()) : null,
+  );
   return (
     <section class="card">
       <Show when={props.card === "burn"}>
-        <BurnGauge weeklies={every()} buckets={buckets()} now={nowSecs()} />
+        <Show when={together()} fallback={<BurnGauge weeklies={every()} buckets={buckets()} now={nowSecs()} />}>
+          {(burns) => <BurnOverview burns={burns()} />}
+        </Show>
       </Show>
       <Show when={props.card === "weekly-quota"}>
         <QuotaCard
