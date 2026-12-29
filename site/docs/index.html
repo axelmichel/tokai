@@ -163,7 +163,7 @@
               <li><strong>Without a tray</strong> (plain GNOME), clicking away minimizes the panel and the <strong>X</strong> quits Tokai.</li>
               <li><strong><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd></strong> shows or hides the panel where the desktop lets apps register shortcuts. On Wayland it is not registered: add a custom shortcut in your desktop's settings that runs <code>tokai --toggle</code>.</li>
               <li><strong>Start at login</strong> is in <strong>Settings → Essentials</strong> and a checkbox in the tray menu; both stay in step. With a tray, Tokai then starts quietly there; without one, it opens the panel.</li>
-              <li>Rather not have the icon? Turn off <strong>Show Tokai in the tray</strong> (<strong>menu bar</strong> on macOS) in <strong>Settings → Tray and startup</strong>. Tokai then acts as on a desktop with no tray: clicking away minimizes the panel, the <strong>X</strong> quits, the shortcut still opens it, and on macOS the Dock icon comes back. Turn it on again any time, no restart needed.</li>
+              <li>Rather not have the icon? Turn off <strong>Show Tokai in the tray</strong> (<strong>menu bar</strong> on macOS) in <strong>Settings → Essentials</strong>. Tokai then acts as on a desktop with no tray: clicking away minimizes the panel, the <strong>X</strong> quits, the shortcut still opens it, and on macOS the Dock icon comes back. Turn it on again any time, no restart needed.</li>
             </ul>
           </section>
 
@@ -280,7 +280,7 @@
             <h3 id="live-title">Live<a class="anchor" href="#live" aria-label="Link to this section">#</a></h3>
             <p>What is burning right now, and where each weekly limit is heading.</p>
             <figure class="shot">
-              <img src="../img/live.png" width="1120" height="1982" alt="Live view: burn-rate gauge, weekly quota chart, active agents, agent hours and agent peaks" loading="lazy">
+              <img src="../img/live.png" width="1120" height="1982" alt="Live view: a burn gauge with a needle per tool, weekly quota chart, active agents, agent hours and agent peaks" loading="lazy">
             </figure>
 
             <h4 id="burn-rate">Burn rate</h4>
@@ -465,6 +465,7 @@
               <li>For Claude Code, Tokai looks in <code>settings.json</code>'s <code>env</code> block first, then at <code>autoCompactWindow</code>, and only then at the <code>CLAUDE_CODE_*</code> variables Tokai itself was started with (which may not be your shell's).</li>
               <li>A context limit below the target passes: compacting earlier only saves more.</li>
               <li>A file Tokai cannot parse is named, and that tool's checks are skipped.</li>
+              <li>A tool you do not use is left out: not signed in, and no tokens in its recent records. Its old settings file then counts nowhere, neither in the summary and the dot on the Checkup tab nor in Auto Fix, and one line says the tool is not connected.</li>
             </ul>
           </section>
 
@@ -708,7 +709,7 @@ args = ["--mcp"]</pre>
           <p>Every request has a timeout and the tools are read in parallel, so one slow tool never holds up the others. Limits are read on your refresh interval and again a few seconds after any limit resets; in between, countdowns are worked out from each limit's reset time, without new requests.</p>
 
           <h3>Tokens: measured from each tool's own records</h3>
-          <p>Token history comes from files the tools already keep: Claude Code transcripts, Codex session logs, OpenCode's and Antigravity's databases (opened read-only), and Cursor's usage events. Tokai never calls a model to measure anything, and keeps no history of its own beyond an index and, for the long ranges, <a href="#sends-stores">daily totals</a> and what each limit had left when it reset.</p>
+          <p>Token history comes from files the tools already keep: Claude Code transcripts, Codex session logs, OpenCode's (versions 1 and 2) and Antigravity's databases (opened read-only), and Cursor's usage events. Tokai never calls a model to measure anything, and keeps no history of its own beyond an index and, for the long ranges, <a href="#sends-stores">daily totals</a> and what each limit had left when it reset.</p>
           <p>Those logs run to gigabytes, so Tokai remembers how far it read each file and afterwards reads only what was added. The very first read, or the first after an update that adds a new measure, goes through the last 30 days once, which takes a few seconds. It says so while it runs.</p>
 
           <h3>Reported, measured, estimated</h3>
@@ -745,6 +746,7 @@ args = ["--mcp"]</pre>
             <div><dt>The panel folds away before I reach it, or sits under my bar (Hyprland)</dt><dd>Update Tokai: it now waits for the pointer before folding where focus follows the mouse, and asks Hyprland where its bars are. <strong>Pin</strong> keeps it open regardless. See <a href="#linux-desktops">Linux desktops</a>.</dd></div>
             <div><dt>Black corners around the panel (Linux)</dt><dd>Your compositor draws the panel's whole window instead of its rounded shape. Update Tokai: on Hyprland, Sway and similar the panel is now square, framed by the compositor's own border and rounding.</dd></div>
             <div><dt>“Cursor keeps its sign-in encrypted” (Linux)</dt><dd>Cursor 3.34 and later encrypt their sign-in on Linux. Update Tokai: it reads Cursor's key from your keyring (GNOME Keyring, KWallet), read-only. If it says your keyring is locked, unlock it (log in again) and Tokai reads Cursor on its next refresh.</dd></div>
+            <div><dt>OpenCode shows “no such table: message”, or no tokens since OpenCode 2</dt><dd>OpenCode 2 keeps its sessions in new tables. Update Tokai: it reads both from 1.18.0 on.</dd></div>
             <div><dt>Tokai did not come back after an update (AppImage)</dt><dd>Start it from your menu once. Versions before 1.12.1 could not restart an AppImage, AppImageLauncher included; from 1.12.1 on, updates bring it back by themselves.</dd></div>
             <div><dt>“Tokai (1)” in the menu (AppImageLauncher)</dt><dd>AppImageLauncher numbers an app when another menu entry already says Tokai, usually one left from an earlier install. Remove the older entry (for the install script's: <code>~/.local/share/applications/tokai.desktop</code>); updates replace Tokai in place and never add entries.</dd></div>
             <div><dt>“Failed to kill Tokai” during an update (Windows)</dt><dd>Something still held Tokai's file. Quit Tokai from its tray menu, then run the <code>-setup.exe</code> from the <a href="https://github.com/rsaz/tokai/releases/latest">latest release</a> once. The installer waits for the file from 1.17.0 on.</dd></div>

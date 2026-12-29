@@ -26,7 +26,7 @@
       <li>See every limit at a glance: how much is used, when it resets, and whether you are ahead of an even pace.</li>
       <li>Know which tool to use now: the one with room left whose limit resets soonest.</li>
       <li>Know where your tokens go: tokens by day, model and tool, read from each tool's own records.</li>
-      <li>Watch the burn live: your rate against the sustainable pace, and which sessions and subagents are using it.</li>
+      <li>Watch the burn live: each tool's rate against its sustainable pace, and which sessions and subagents are using it.</li>
       <li>Find what wastes tokens: Checkup compares your Claude Code and Codex settings with sensible targets.</li>
       <li>Use it in your language: English, Portuguese (Brazil) or Spanish.</li>
     </ul>
@@ -68,7 +68,7 @@
       <image>https://rsaz.github.io/tokai/img/analytics.png</image>
     </screenshot>
     <screenshot>
-      <caption>Live: the burn rate against the sustainable pace, and the active sessions</caption>
+      <caption>Live: each tool's burn rate against its sustainable pace, and the active sessions</caption>
       <image>https://rsaz.github.io/tokai/img/live.png</image>
     </screenshot>
     <screenshot>

@@ -26,7 +26,7 @@
 <p align="center">
   <img src="docs/screenshots/panel.png" alt="The Tokai panel: Claude, Codex and Cursor limits, how much of each is used and when each resets" width="290">
   &nbsp;
-  <img src="docs/screenshots/live.png" alt="Analytics, Live view: burn-rate gauge, weekly quota chart and active agents" width="520">
+  <img src="docs/screenshots/live.png" alt="Analytics, Live view: a burn gauge with a needle per tool, weekly quota chart and active agents" width="520">
 </p>
 
 <p align="center"><sub>All screenshots use sample data.</sub></p>
@@ -126,7 +126,7 @@ Estimates are labelled as estimates. Limits come straight from each provider; to
 
 ### Checkup
 
-**Analytics → Checkup** compares your Claude Code `settings.json` and Codex `config.toml` with targets that keep token use down: compact before the context gets huge (at most 400k for Claude, 300k for Codex), at most 3 concurrent subagents nested at most 1 deep, a pinned worker model, low or medium worker reasoning, at most 4 parallel tool calls, and every `MEMORY.md` within the 200 lines Claude Code loads. Each setting that misses has **Copy fix prompt**, a prompt you paste into an agent.
+**Analytics → Checkup** compares your Claude Code `settings.json` and Codex `config.toml` with targets that keep token use down: compact before the context gets huge (at most 400k for Claude, 300k for Codex), at most 3 concurrent subagents nested at most 1 deep, a pinned worker model, low or medium worker reasoning, at most 4 parallel tool calls, and every `MEMORY.md` within the 200 lines Claude Code loads. Each setting that misses has **Copy fix prompt**, a prompt you paste into an agent. A tool that is not signed in and has no recent tokens is left out of the checks, the count and Auto Fix; one line says it is not connected.
 
 Below the settings, **Active sessions** lists the warnings on sessions running now, and **Leaks in the last 30 days** ranks four habits across your past sessions by their share of tokens: compacting late (more than 2% past the target), the session reading files and logs itself, wakeups, and loops that run without a budget.
 
@@ -199,7 +199,7 @@ Ten themes (Tokyo Night, Catppuccin Mocha, Dracula, Nord, One Dark, Gruvbox Dark
 | **Claude Code** | Session, weekly and per-model caps, Extra Credits, API spend, limit resets. Free, Pro, Max, Ultra, Team, Enterprise and API | Claude Code's transcripts on your computer |
 | **Codex** | 5-hour and weekly windows, credits, limit resets. Free through Pro, Business and Enterprise | Codex's session logs on your computer |
 | **Cursor** | Included pools, on-demand spend, Grok Bot. Free through Ultra, Teams and Enterprise | Your account's usage events |
-| **OpenCode** | OpenCode Go's 5-hour, weekly and monthly meters | OpenCode's database on your computer |
+| **OpenCode** | OpenCode Go's 5-hour, weekly and monthly meters | OpenCode's database on your computer (OpenCode 1 and 2) |
 | **Antigravity** | Weekly limits on a Google AI plan, from agy's own `/usage` | Antigravity's conversation files on your computer |
 
 Sign in to a tool and it appears on the next refresh. **Analytics → Sources** shows what Tokai reads for each tool and how to connect the ones it did not find, with each tool's sign-in command (such as `codex login`) ready to copy.
@@ -223,6 +223,7 @@ Where each sign-in and log is read on Linux, macOS and Windows: [docs/platforms.
 - **macOS asks to use a Keychain item** on the first read of Claude Code's sign-in. Choose **Always Allow**.
 - **A tool does not show up.** Open it once and sign in, then press **Refresh**, or check **Analytics → Sources** for the exact step.
 - **Analytics is slow the first time.** Tokai reads the last 30 days of transcripts once (a few seconds for gigabytes of logs), then only what was added since. The first time you pick 90D, 12M or 24M it also reads each tool's older records once, in the background, with its progress under the chart.
+- **OpenCode shows "no such table: message", or no tokens after moving to OpenCode 2.** Update Tokai: it reads OpenCode 2's sessions from 1.18.0 on.
 - **Undo an Auto Fix.** Copy the `.tokai-backup` file back over the original.
 - **No tray icon on GNOME.** Install or enable the AppIndicator extension; Tokai switches to the tray without a restart.
 - **A keyboard shortcut** (`Ctrl+Shift+U`) toggles the panel where the desktop allows app shortcuts. On GNOME Wayland, add a custom shortcut in Settings that runs `tokai --toggle`.
