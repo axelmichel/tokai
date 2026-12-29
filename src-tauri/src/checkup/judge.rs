@@ -6,8 +6,8 @@ use serde_json::Value;
 use toml_edit::DocumentMut;
 
 use super::{
-    Check, Inputs, CLAUDE_CONTEXT, CODEX_CONTEXT, LOW_EFFORTS, MEMORY_INDEX_LINES, SUBAGENT_CAP,
-    SUBAGENT_DEPTH, TOOL_CONCURRENCY,
+    Check, Inputs, ReadError, CLAUDE_CONTEXT, CODEX_CONTEXT, LOW_EFFORTS, MEMORY_INDEX_LINES,
+    SUBAGENT_CAP, SUBAGENT_DEPTH, TOOL_CONCURRENCY,
 };
 
 struct Rule {
@@ -108,7 +108,7 @@ fn k(n: i64) -> String {
     format!("{}k", n / 1000)
 }
 
-pub(super) fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Check> {
+pub(super) fn claude_checks(inputs: &Inputs, errors: &mut Vec<ReadError>) -> Vec<Check> {
     let Some(file) = &inputs.claude else {
         return Vec::new();
     };
@@ -116,10 +116,13 @@ pub(super) fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Ch
         None => Value::Object(serde_json::Map::new()),
         Some(Ok(v)) if v.is_object() => v,
         _ => {
-            errors.push(format!(
-                "{}: not a JSON object; Claude Code checks skipped.",
-                file.path.display()
-            ));
+            errors.push(ReadError {
+                tool: "claude",
+                text: format!(
+                    "{}: not a JSON object; Claude Code checks skipped.",
+                    file.path.display()
+                ),
+            });
             return Vec::new();
         }
     };
@@ -247,7 +250,7 @@ pub(super) fn memory_checks(memory: &[(String, usize)]) -> Vec<Check> {
     rows
 }
 
-pub(super) fn codex_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Check> {
+pub(super) fn codex_checks(inputs: &Inputs, errors: &mut Vec<ReadError>) -> Vec<Check> {
     let Some(file) = &inputs.codex else {
         return Vec::new();
     };
@@ -259,11 +262,14 @@ pub(super) fn codex_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Che
     {
         Ok(doc) => doc,
         Err(err) => {
-            errors.push(format!(
-                "{}: {}; Codex checks skipped.",
-                file.path.display(),
-                err.to_string().lines().next().unwrap_or("invalid TOML")
-            ));
+            errors.push(ReadError {
+                tool: "codex",
+                text: format!(
+                    "{}: {}; Codex checks skipped.",
+                    file.path.display(),
+                    err.to_string().lines().next().unwrap_or("invalid TOML")
+                ),
+            });
             return Vec::new();
         }
     };

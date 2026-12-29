@@ -281,7 +281,7 @@ On Linux the app runs through XWayland (`GDK_BACKEND=x11,wayland`): Wayland comp
 `npm run dev`, then open `http://localhost:5199`. The preview renders the whole UI with sample data, never real accounts. Query options:
 
 - `?view=analytics`, with `&section=live|models|limits` or `&tab=checkup|sources|settings`
-- `?mock=core|codex|error|none|usefirst|sidepool` for other setups (`core` is Claude Code, Codex and Cursor; `usefirst` leaves room on Codex and Antigravity so the **Use … now** line shows; `sidepool` spends Grok Bot weekly and Gemini weekly, as in issues #32 and #34)
+- `?mock=core|codex|error|none|usefirst|sidepool|leftover` for other setups (`core` is Claude Code, Codex and Cursor; `usefirst` leaves room on Codex and Antigravity so the **Use … now** line shows; `sidepool` spends Grok Bot weekly and Gemini weekly, as in issues #32 and #34; `leftover` is a Claude Code folder with no sign-in and no tokens, as in issue #185)
 - `?firstRun` replays a first launch, tool by tool
 - `?update=1` finds a sample update (click the pill beside the version; **Update now** plays a pretend install), `?whatsnew=1` opens What's new as after an update, `?whatsnew=all` as after skipping releases
 

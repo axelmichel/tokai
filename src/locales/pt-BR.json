@@ -182,6 +182,7 @@
   "checkup.noRepairs": "Nada para corrigir",
   "checkup.noTools": "Nem o Claude Code nem o Codex estão configurados neste computador.",
   "checkup.noneFlagged": "Nenhuma sessão ativa nos últimos 30 minutos tem alertas.",
+  "checkup.notConnected": "O {tool} não está conectado. Configure-o em Fontes.",
   "checkup.reading": "Lendo configurações…",
   "checkup.readingHistory": "Lendo histórico…",
   "checkup.reviewHint": "Revise as correções antes de qualquer gravação",

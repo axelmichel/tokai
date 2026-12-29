@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-j
 import AnalyticsTitlebarButtons, { BackToPanel } from "../../components/AnalyticsTitlebarButtons";
 import AppName from "../../components/AppName";
 import { ChartIcon, RefreshIcon } from "../../components/icons";
-import { checkupPending, getCheckup } from "../../lib/checkup";
+import { checkupInUse, checkupPending, getCheckup, lastCheckup } from "../../lib/checkup";
 import { byModel, cachedHistory, getUsageHistory, sum, weekGrid } from "../../lib/history";
 import { columns } from "../../lib/historyColumns";
 import type { RangeKey } from "../../lib/historyRanges";
@@ -34,6 +34,8 @@ import { createSidebarDrawer, SidebarMenuButton } from "./sidebarDrawer";
 
 type AnalyticsViewProps = {
   snapshot: UsageSnapshot;
+  /** The snapshot is a previous launch's, and this launch's first read is still running. */
+  snapshotLoading: boolean;
   themeId: string;
   onThemeChange: (themeId: string) => void;
   appearance: Appearance;
@@ -83,6 +85,8 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
   // Open on the last read (this session's or a saved one) while a fresh read runs.
   const [history, setHistory] = createSignal<UsageHistory | null>(cachedHistory());
   const [reading, setReading] = createSignal(false);
+  /** A read has ended since Analytics opened; until then `history` is an earlier one's. */
+  const [historyTried, setHistoryTried] = createSignal(false);
   const [historyError, setHistoryError] = createSignal<string | null>(null);
   const [now, setNow] = createSignal(Date.now());
   const syncing = () => reading() || props.refreshing;
@@ -102,6 +106,7 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
       setHistoryError(String(err));
     } finally {
       setReading(false);
+      setHistoryTried(true);
       setNow(Date.now());
     }
   }
@@ -132,6 +137,11 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
     props.snapshot.providers.filter((p) => (source() === "all" || p.source === source()) && p.status !== "not_set_up"),
   );
   const shownSources = createMemo(() => legendSources(props.snapshot, slice(), source()));
+  const checkup = createMemo(() => {
+    const read = lastCheckup();
+    return read && checkupInUse(read, props.snapshot, history(), props.snapshotLoading || !historyTried());
+  });
+  const toFix = () => checkupPending(checkup());
   const rangeText = () => t(`range.text.${range()}`);
 
   const cardData: CardData = {
@@ -173,8 +183,8 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
                 onClick={() => setTab(id)}
               >
                 {t(`nav.${id}`)}
-                <Show when={id === "checkup" && checkupPending() > 0}>
-                  <span class="nav-dot" role="img" aria-label={t("nav.toFix", { count: checkupPending() })} />
+                <Show when={id === "checkup" && toFix() > 0}>
+                  <span class="nav-dot" role="img" aria-label={t("nav.toFix", { count: toFix() })} />
                 </Show>
               </button>
             )}
@@ -258,7 +268,7 @@ export default function AnalyticsView(props: AnalyticsViewProps) {
           </Show>
 
           <Show when={tab() === "checkup"}>
-            <CheckupPane history={history()} />
+            <CheckupPane checkup={checkup()} history={history()} />
           </Show>
 
           <Show when={tab() === "sources"}>

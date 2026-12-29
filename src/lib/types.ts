@@ -324,12 +324,14 @@ export type ConfigCheck = {
 /** A repair Auto Fix can apply now. */
 export type ConfigRepair = { id: string; tool: "claude" | "codex"; label: string; detail: string };
 
+/** A settings file that could not be read, and whose it is. */
+export type CheckupError = { tool: "claude" | "codex"; text: string };
+
 export type Checkup = {
   checks: ConfigCheck[];
   /** Repairs that would change a file now. */
   repairs: ConfigRepair[];
-  /** A settings file that could not be read. */
-  errors: string[];
+  errors: CheckupError[];
 };
 
 /** What Auto Fix wrote. */

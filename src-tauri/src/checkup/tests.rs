@@ -121,7 +121,8 @@ fn checks_name_the_file_they_read() {
 fn broken_files_skip_their_checks_with_an_error() {
     let c = checkup(&inputs(Some("[1,2]"), Some("agents = [")));
     assert!(c.checks.is_empty());
-    assert_eq!(c.errors.len(), 2);
+    let tools: Vec<&str> = c.errors.iter().map(|e| e.tool).collect();
+    assert_eq!(tools, ["claude", "codex"]);
     assert!(plan(&inputs(Some("[1]"), None), &ids(&["claude-model"])).is_err());
     assert!(plan(&inputs(None, Some("agents = 3\n")), &ids(&["codex-depth"])).is_err());
 }

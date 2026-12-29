@@ -15,6 +15,9 @@ export default function AutoFix(props: { repairs: ConfigRepair[]; onClose: () =>
   const [result, setResult] = createSignal<RepairResult | null>(null);
   const [error, setError] = createSignal<string | null>(null);
 
+  /** The ticked repairs still offered: a tool can drop out of the list while it is open (issue 185). */
+  const chosen = () => props.repairs.map((r) => r.id).filter((id) => picked().has(id));
+
   function toggle(id: string, on: boolean) {
     const next = new Set(picked());
     if (on) next.add(id);
@@ -26,7 +29,7 @@ export default function AutoFix(props: { repairs: ConfigRepair[]; onClose: () =>
     setBusy(true);
     setError(null);
     try {
-      setResult(await applyRepairs([...picked()]));
+      setResult(await applyRepairs(chosen()));
       props.onApplied();
     } catch (err) {
       setError(String(err));
@@ -72,7 +75,7 @@ export default function AutoFix(props: { repairs: ConfigRepair[]; onClose: () =>
               <button
                 class="analytics__back checkup__fix"
                 type="button"
-                disabled={busy() || !picked().size}
+                disabled={busy() || !chosen().length}
                 onClick={() => void apply()}
               >
                 {t(busy() ? "fix.applying" : "fix.apply")}

@@ -232,6 +232,7 @@ export default function App() {
       >
         <AnalyticsView
           snapshot={shown()}
+          snapshotLoading={savedAt() !== null && !refreshFailed()}
           themeId={themeId()}
           onThemeChange={handleThemeChange}
           appearance={appearance()}

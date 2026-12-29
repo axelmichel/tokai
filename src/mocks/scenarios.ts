@@ -4,7 +4,7 @@ import { mockUsage } from "./usage";
 
 /**
  * Browser-preview snapshots for account shapes this machine may not have.
- * Open the preview with `?mock=none`, `?mock=codex`, `?mock=error`, `?mock=offline`, `?mock=usefirst`, or `?mock=sidepool`.
+ * Open the preview with `?mock=none`, `?mock=codex`, `?mock=error`, `?mock=offline`, `?mock=usefirst`, `?mock=sidepool`, or `?mock=leftover`.
  * Never used inside the app.
  */
 
@@ -106,6 +106,9 @@ export function scenario(name: string | null): UsageSnapshot | null {
     case "none":
       return withProviders(Object.values(notSetUp));
     case "codex":
+      return withProviders([notSetUp.claude, codexPlus, notSetUp.cursor, notSetUp.opencode, notSetUp.agy]);
+    case "leftover":
+      // Issue #185: Claude Code left a folder behind, but no sign-in and no tokens (`sampleHistory` leaves them out).
       return withProviders([notSetUp.claude, codexPlus, notSetUp.cursor, notSetUp.opencode, notSetUp.agy]);
     case "error":
       return {

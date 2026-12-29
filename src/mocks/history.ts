@@ -3,8 +3,16 @@ import type { DayTotals, HourBucket, LeakSession, Span, ToolWork, UsageHistory }
 /**
  * Browser-preview history only (never inside the app): a fixed, labelled
  * sample so the Analytics layout can be checked without local logs.
+ * `?mock=leftover` has no Claude Code tokens (issue #185).
  */
 export function sampleHistory(): UsageHistory {
+  const history = everyTool();
+  if (new URLSearchParams(window.location.search).get("mock") !== "leftover") return history;
+  const kept = <T extends { source: string }>(rows: T[] = []) => rows.filter((row) => row.source !== "claude");
+  return { ...history, buckets: kept(history.buckets), work: kept(history.work), leaks: kept(history.leaks) };
+}
+
+function everyTool(): UsageHistory {
   const now = Math.floor(Date.now() / 1000);
   const start = now - 30 * 86_400;
   const buckets: HourBucket[] = [];

@@ -182,6 +182,7 @@
   "checkup.noRepairs": "Nothing to repair",
   "checkup.noTools": "Neither Claude Code nor Codex is set up on this computer.",
   "checkup.noneFlagged": "No session active in the last 30 minutes is flagged.",
+  "checkup.notConnected": "{tool} is not connected. Set it up in Sources.",
   "checkup.reading": "Reading settings…",
   "checkup.readingHistory": "Reading history…",
   "checkup.reviewHint": "Review the repairs before anything is written",
