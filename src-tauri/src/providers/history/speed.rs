@@ -12,7 +12,8 @@
 //! - Codex: from `user_message` or a tool's output to the last model item
 //!   (reasoning, message, tool call). Its `token_count` comes after the tool
 //!   has run, so it closes the turn but never times it.
-//! - OpenCode: one message row holds both `time.created` and `time.completed`.
+//! - OpenCode: one message row holds both `time.created` and `time.completed`
+//!   (OpenCode 2 also `time.streamed`, before its tools finish: the turn ends there).
 //!
 //! Turns with fewer than [`MIN_OUTPUT`] tokens or at most [`MIN_MS`] are left
 //! out of every speed: tool acknowledgements and clock ties say nothing about

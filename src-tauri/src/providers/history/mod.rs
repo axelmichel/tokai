@@ -3,7 +3,7 @@
 //! - Claude Code: session transcripts (`~/.claude/projects/**/*.jsonl`)
 //! - Codex: session logs (`~/.codex/sessions/**/*.jsonl`)
 //! - Cursor: the account's usage events (cursor.com dashboard API)
-//! - OpenCode: assistant messages in `opencode.db` (SQLite, read-only)
+//! - OpenCode: assistant messages in `opencode.db`, OpenCode 1's and 2's tables (SQLite, read-only)
 //! - Antigravity (agy): one SQLite file per conversation, protobuf rows
 //!
 //! Local logs are large (gigabytes for Claude Code), so each reader keeps a
@@ -25,6 +25,7 @@ mod index;
 mod leaks;
 pub(crate) mod older;
 mod opencode;
+mod opencode_tables;
 mod pi;
 mod proto;
 mod session_codex;

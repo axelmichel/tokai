@@ -19,7 +19,7 @@ Tokai does not sign in to anything itself. It reads the sign-in each tool alread
 | Claude Code token history | `~/.claude/projects/**/*.jsonl` (also `~/.config/claude/projects`, `CLAUDE_CONFIG_DIR`) | same | `%USERPROFILE%\.claude\projects` |
 | Codex token history | `~/.codex/sessions/**/*.jsonl` | same | `%USERPROFILE%\.codex\sessions` |
 | Cursor token history | usage events from cursor.com (signed-in session) | same | same |
-| OpenCode token history | `~/.local/share/opencode/opencode.db` (SQLite, read-only) | same | `%USERPROFILE%\.local\share\opencode\opencode.db` |
+| OpenCode token history | `~/.local/share/opencode/opencode.db` (SQLite, read-only; OpenCode 1's tables and OpenCode 2's) | same | `%USERPROFILE%\.local\share\opencode\opencode.db` |
 | Antigravity token history | `~/.gemini/antigravity-cli/conversations/*.db` (SQLite, read-only), also `antigravity-acp` and `antigravity-ide` | same | `%USERPROFILE%\.gemini\antigravity-cli\conversations` (and the same two) |
 | Claude Code settings (Checkup reads, Auto Fix writes) | `~/.claude/settings.json` (else `~/.config/claude/settings.json`, or `CLAUDE_CONFIG_DIR`) | same | `%USERPROFILE%\.claude\settings.json` |
 | Claude Code memory indexes (Checkup) | `~/.claude/projects/*/memory/MEMORY.md` | same | `%USERPROFILE%\.claude\projects\*\memory\MEMORY.md` |
@@ -68,7 +68,7 @@ Tokai does not sign in to anything itself. It reads the sign-in each tool alread
 | Claude Code token history | `~/.claude/projects/**/*.jsonl` (also `~/.config/claude/projects`, `CLAUDE_CONFIG_DIR`) | same | `%USERPROFILE%\.claude\projects` |
 | Codex token history | `~/.codex/sessions/**/*.jsonl` | same | `%USERPROFILE%\.codex\sessions` |
 | Cursor token history | usage events from cursor.com (signed-in session) | same | same |
-| OpenCode token history | `~/.local/share/opencode/opencode.db` (SQLite, read-only) | same | `%USERPROFILE%\.local\share\opencode\opencode.db` |
+| OpenCode token history | `~/.local/share/opencode/opencode.db` (SQLite, read-only; OpenCode 1's tables and OpenCode 2's) | same | `%USERPROFILE%\.local\share\opencode\opencode.db` |
 | Antigravity token history | `~/.gemini/antigravity-cli/conversations/*.db` (SQLite, read-only), also `antigravity-acp` and `antigravity-ide` | same | `%USERPROFILE%\.gemini\antigravity-cli\conversations` (and the same two) |
 | Claude Code settings (Checkup reads, Auto Fix writes) | `~/.claude/settings.json` (else `~/.config/claude/settings.json`, or `CLAUDE_CONFIG_DIR`) | same | `%USERPROFILE%\.claude\settings.json` |
 | Claude Code memory indexes (Checkup) | `~/.claude/projects/*/memory/MEMORY.md` | same | `%USERPROFILE%\.claude\projects\*\memory\MEMORY.md` |

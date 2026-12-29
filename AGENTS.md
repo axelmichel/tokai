@@ -48,7 +48,8 @@ src-tauri/src/providers/
     codex.rs           #   Codex session logs, deltas of running totals
     cursor.rs          #   Cursor dashboard usage events
     sessions.rs        #   get_active_sessions: one row per source in SOURCES; Claude/Codex bounded head/tail reads of recent transcripts (4 MB, or back to the start of the last hour, at most 64 MB: `tail::read_back_to`), OpenCode/agy read-only SQLite queries limited to the last 30 minutes (their readers sit in opencode.rs and agy.rs)
-    opencode.rs        #   OpenCode assistant messages (opencode.db, read-only)
+    opencode.rs        #   OpenCode assistant messages (opencode.db, read-only), whoever is signed in: history, speed, agent hours, active sessions
+    opencode_tables.rs #   which tables that file holds, and the queries: OpenCode 1 (session, message, part), OpenCode 2 (session_v2, session_message) or both while and after a move. Tables decide, never a version; a reply counts once by id (the move keeps ids and tokens, the message row wins), a fork's copies of its parent's replies never; none of the tables is not_set_up, a known table that cannot be read is an error. Tested over fixtures/, the tables the real programs create
     pi.rs              #   OpenCode Go/Zen replies made through pi/leanpi (~/.pi/agent/sessions), each reply once by response id
     agy.rs             #   Antigravity conversations (SQLite + protobuf, resumed by row)
     sqlite.rs          #   read-only opens that create no -wal/-shm files

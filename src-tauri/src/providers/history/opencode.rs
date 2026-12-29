@@ -1,13 +1,14 @@
-//! OpenCode sessions: one SQLite file, `opencode.db`, opened read-only. Each
-//! assistant message carries its model and token counts once; the step-finish
-//! parts repeat those numbers, so they are not added again. The message table
-//! is small next to the whole file (the tool outputs), so each read scans just
-//! the messages inside the window.
+//! OpenCode sessions: one SQLite file, `opencode.db`, opened read-only. It holds
+//! the tables of OpenCode 1, of OpenCode 2, or both (`opencode_tables.rs`). Each
+//! assistant message carries its model and token counts once; OpenCode 1's
+//! step-finish parts repeat those numbers, so they are not added again. The
+//! message tables are small next to the whole file (the tool outputs), so each
+//! read scans just the messages inside the window.
 //!
 //! The Active agents card (`active_sessions`) reads only the sessions updated in
 //! its window, and each one through the `(session_id, time_created)` index.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Instant;
 
@@ -15,6 +16,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::Connection;
 use serde::Deserialize;
 
+use super::opencode_tables::{Tables, COMPACTION, V1};
 use super::sessions::{
     project_name, short_title, ActiveSession, ACTIVE_SECS, HOUR_SECS, MAX_SESSIONS,
 };
@@ -22,6 +24,7 @@ use super::speed::{self, Speed, Turn, BURN_SECS};
 use super::work::{self, Span};
 use super::{add_to, HourBucket, Scan, SourceRead, Tokens};
 
+/// The `data` of a row, as OpenCode 1 writes it.
 #[derive(Deserialize)]
 struct Message {
     role: Option<String>,
@@ -33,13 +36,31 @@ struct Message {
     time: Option<Time>,
 }
 
+/// As OpenCode 2 writes it: the row's type says whose message it is.
+#[derive(Deserialize)]
+struct MessageV2 {
+    model: Option<ModelV2>,
+    tokens: Option<Usage>,
+    time: Option<Time>,
+}
+
+#[derive(Deserialize)]
+struct ModelV2 {
+    id: Option<String>,
+    #[serde(rename = "providerID")]
+    provider_id: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct Time {
     created: Option<f64>,
+    /// When the model stopped writing, before its tools finished (OpenCode 2 only).
+    streamed: Option<f64>,
     /// When the reply was finished: the message row times its own turn.
     completed: Option<f64>,
 }
 
+/// `output` leaves reasoning out in both versions.
 #[derive(Deserialize)]
 struct Usage {
     input: Option<f64>,
@@ -64,7 +85,8 @@ pub(super) fn read(since: i64, _now: i64, scan: Scan) -> SourceRead {
     let (mut buckets, mut notes, mut work) = (Vec::new(), Vec::new(), Vec::new());
     if let Some(path) = &path {
         match read_db(path, since) {
-            Ok((db, spans, replies)) => {
+            Ok(None) => {}
+            Ok(Some((db, spans, replies))) => {
                 (buckets, work) = (db, spans);
                 notes.push(format!("{replies} assistant replies read"));
             }
@@ -87,21 +109,25 @@ pub(super) fn read(since: i64, _now: i64, scan: Scan) -> SourceRead {
     }
 }
 
-fn read_db(path: &Path, since: i64) -> rusqlite::Result<(Vec<HourBucket>, Vec<Span>, u64)> {
+pub(super) type Replies = (Vec<HourBucket>, Vec<Span>, u64);
+
+/// None when the database holds no OpenCode sessions, of either version.
+pub(super) fn read_db(path: &Path, since: i64) -> rusqlite::Result<Option<Replies>> {
     let db = super::sqlite::open_read_only(path)?;
-    let mut query =
-        db.prepare("SELECT time_created, data FROM message WHERE time_created >= ?1")?;
+    let Some(tables) = Tables::of(&db)? else {
+        return Ok(None);
+    };
+    let mut query = db.prepare(&tables.replies(false))?;
     let mut rows = query.query([since * 1000])?;
     let mut totals: HashMap<(i64, String), HourBucket> = HashMap::new();
     let (mut work, mut replies) = (Vec::new(), 0);
     while let Some(row) = rows.next()? {
         let created: i64 = row.get(0)?;
-        let raw = match row.get_ref(1)? {
-            ValueRef::Text(b) | ValueRef::Blob(b) => b,
-            _ => continue,
+        let Some(message) = assistant(row)? else {
+            continue;
         };
-        work.extend(worked(raw));
-        if let Some((at, model, tokens, turn)) = parse(raw, created) {
+        work.extend(worked(&message));
+        if let Some((at, model, tokens, turn)) = parse(message, created) {
             if at >= since {
                 add_to(&mut totals, "opencode", &model, at, &tokens);
                 if let Some(t) = turn {
@@ -111,15 +137,40 @@ fn read_db(path: &Path, since: i64) -> rusqlite::Result<(Vec<HourBucket>, Vec<Sp
             }
         }
     }
-    Ok((totals.into_values().collect(), work, replies))
+    Ok(Some((totals.into_values().collect(), work, replies)))
+}
+
+/// The assistant message in a row of `Tables::replies`; None for a user's or an unreadable one.
+fn assistant(row: &rusqlite::Row) -> rusqlite::Result<Option<Message>> {
+    let (ValueRef::Text(raw) | ValueRef::Blob(raw)) = row.get_ref(1)? else {
+        return Ok(None);
+    };
+    Ok(message(row.get_ref(2)?.as_str()?, raw))
+}
+
+fn message(kind: &str, raw: &[u8]) -> Option<Message> {
+    if kind == V1 {
+        let message: Message = serde_json::from_slice(raw).ok()?;
+        return (message.role.as_deref() == Some("assistant")).then_some(message);
+    }
+    let MessageV2 {
+        model,
+        tokens,
+        time,
+    } = serde_json::from_slice(raw).ok()?;
+    let (model_id, provider_id) = model.map_or((None, None), |m| (m.id, m.provider_id));
+    Some(Message {
+        role: None,
+        model_id,
+        provider_id,
+        tokens,
+        time,
+    })
 }
 
 /// When one assistant message was at work: it runs its own tools before it completes.
-fn worked(raw: &[u8]) -> Option<Span> {
-    let message: Message = serde_json::from_slice(raw).ok()?;
-    let time = message
-        .time
-        .filter(|_| message.role.as_deref() == Some("assistant"))?;
+fn worked(message: &Message) -> Option<Span> {
+    let time = message.time.as_ref()?;
     work::timed(time.created? as i64 / 1000, time.completed? as i64 / 1000)
 }
 
@@ -137,37 +188,32 @@ pub(super) fn active_sessions(now: i64, deadline: Instant) -> (Vec<ActiveSession
         .unwrap_or_default()
 }
 
-fn active_in(
+pub(super) fn active_in(
     db: &Connection,
     now: i64,
     deadline: Instant,
 ) -> rusqlite::Result<(Vec<ActiveSession>, bool)> {
     let since = now - ACTIVE_SECS;
-    let mut list = db.prepare(
-        "SELECT id, title, directory, time_created FROM session
-         WHERE time_updated >= ?1 ORDER BY time_updated DESC",
-    )?;
-    let mut last_message = db.prepare(
-        "SELECT time_created FROM message WHERE session_id = ?1 ORDER BY time_created DESC LIMIT 1",
-    )?;
-    let mut hour = db.prepare(
-        "SELECT time_created, data FROM message WHERE session_id = ?1 AND time_created >= ?2",
-    )?;
-    let mut first_parts = db.prepare(
-        "SELECT data FROM part WHERE message_id =
-           (SELECT id FROM message WHERE session_id = ?1 ORDER BY time_created, id LIMIT 1)
-         ORDER BY id LIMIT 5",
-    )?;
+    let Some(tables) = Tables::of(db)? else {
+        return Ok((Vec::new(), false));
+    };
+    let mut list = db.prepare(&tables.sessions())?;
+    let mut last_message = db.prepare(&tables.last_message())?;
+    let mut hour = db.prepare(&tables.replies(true))?;
+    let mut seen = HashSet::new();
     let mut rows = list.query([since * 1000])?;
     let mut sessions = Vec::new();
     while let Some(row) = rows.next()? {
         if Instant::now() > deadline {
             return Ok((sessions, true));
         }
-        let (id, title, dir, created): (String, String, String, i64) =
+        let (id, title, dir, created): (String, Option<String>, String, i64) =
             (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
+        if !seen.insert(id.clone()) {
+            continue;
+        }
         // The session row is touched by edits too; its last message decides.
-        let last_ms: Option<i64> = last_message.query_row([&id], |r| r.get(0)).ok();
+        let last_ms: Option<i64> = last_message.query_row([&id], |r| r.get(0))?;
         let Some(last_at) = last_ms.map(|ms| ms / 1000).filter(|at| *at >= since) else {
             continue;
         };
@@ -177,13 +223,12 @@ fn active_in(
         let (mut turns, mut burn) = (Vec::new(), 0);
         // (time, model, context) of the newest reply.
         let mut newest: Option<(i64, String, u64)> = None;
-        let mut replies = hour.query((&id, hour_start * 1000))?;
+        let mut replies = hour.query((hour_start * 1000, &id))?;
         while let Some(reply) = replies.next()? {
             let created: i64 = reply.get(0)?;
-            let (ValueRef::Text(raw) | ValueRef::Blob(raw)) = reply.get_ref(1)? else {
-                continue;
-            };
-            let Some((at, model, t, turn)) = parse(raw, created) else {
+            let Some((at, model, t, turn)) =
+                assistant(reply)?.and_then(|message| parse(message, created))
+            else {
                 continue;
             };
             hour_tokens += t.input + t.output + t.cache_write;
@@ -191,15 +236,19 @@ fn active_in(
             if at >= now - BURN_SECS {
                 burn += t.input + t.output + t.cache_write;
             }
-            if newest.as_ref().is_none_or(|n| at >= n.0) {
+            // A compaction read the context it then replaced.
+            let compaction = reply.get_ref(2)?.as_str()? == COMPACTION;
+            if !compaction && newest.as_ref().is_none_or(|n| at >= n.0) {
                 newest = Some((at, model, t.input + t.cache_read + t.cache_write));
             }
         }
         let (_, model, context_tokens) = newest.unwrap_or_default();
 
-        // A new session is named "New session - <time>" until OpenCode titles it.
+        // A new session is named "New session - <time>", or nothing by
+        // OpenCode 2, until it gets its title.
+        let title = title.unwrap_or_default();
         let title = if title.trim().is_empty() || title.starts_with("New session - ") {
-            first_prompt(&mut first_parts, &id)
+            first_prompt(db, &tables, &id)
         } else {
             short_title(&title)
         };
@@ -223,33 +272,33 @@ fn active_in(
     Ok((sessions, false))
 }
 
-/// The first text part of the session's first message, cut short.
-fn first_prompt(parts: &mut rusqlite::Statement, session_id: &str) -> String {
+/// The first text of the session's first prompt, cut short.
+fn first_prompt(db: &Connection, tables: &Tables, session_id: &str) -> String {
+    /// A part of OpenCode 1 says it is text; a user message of OpenCode 2 just has one.
     #[derive(Deserialize)]
-    struct Part {
+    struct Prompt {
         #[serde(rename = "type")]
         kind: Option<String>,
         text: Option<String>,
     }
-    let found = parts
-        .query_map([session_id], |r| r.get::<_, String>(0))
-        .ok()
-        .and_then(|rows| {
-            rows.flatten()
-                .filter_map(|raw| serde_json::from_str::<Part>(&raw).ok())
-                .filter(|p| p.kind.as_deref() == Some("text"))
-                .filter_map(|p| p.text)
-                .find(|t| !t.trim().is_empty())
-        });
-    found.map_or_else(|| "Untitled session".into(), |t| short_title(&t))
+    let texts = |sql: &str| -> rusqlite::Result<Vec<String>> {
+        let mut query = db.prepare_cached(sql)?;
+        let rows = query.query_map([session_id], |r| r.get(0))?;
+        rows.collect()
+    };
+    tables
+        .first_prompts()
+        .into_iter()
+        .flat_map(|sql| texts(sql).unwrap_or_default())
+        .filter_map(|raw| serde_json::from_str::<Prompt>(&raw).ok())
+        .filter(|p| p.kind.as_deref().is_none_or(|kind| kind == "text"))
+        .filter_map(|p| p.text)
+        .find(|t| !t.trim().is_empty())
+        .map_or_else(|| "Untitled session".into(), |t| short_title(&t))
 }
 
 /// (unix seconds, "provider/model", tokens, timed turn) for one assistant message with usage.
-fn parse(raw: &[u8], created_ms: i64) -> Option<(i64, String, Tokens, Option<Turn>)> {
-    let message: Message = serde_json::from_slice(raw).ok()?;
-    if message.role.as_deref() != Some("assistant") {
-        return None;
-    }
+fn parse(message: Message, created_ms: i64) -> Option<(i64, String, Tokens, Option<Turn>)> {
     let usage = message.tokens?;
     let count = |v: Option<f64>| v.filter(|n| *n > 0.0).unwrap_or(0.0) as u64;
     let tokens = Tokens {
@@ -269,7 +318,7 @@ fn parse(raw: &[u8], created_ms: i64) -> Option<(i64, String, Tokens, Option<Tur
         .and_then(|t| t.created)
         .map_or(created_ms, |ms| ms as i64);
     let turn = time
-        .and_then(|t| t.completed)
+        .and_then(|t| t.streamed.or(t.completed))
         .and_then(|end| Turn::new(at_ms, end as i64, tokens.output));
     let model = match (
         message.provider_id.filter(|p| !p.is_empty()),
@@ -289,11 +338,11 @@ mod tests {
     #[test]
     fn a_finished_reply_times_its_own_turn() {
         let done = br#"{"role":"assistant","modelID":"m","tokens":{"input":10,"output":900,"reasoning":100},"time":{"created":1796186520000,"completed":1796186540000}}"#;
-        let (_, _, tokens, turn) = parse(done, 0).unwrap();
+        let (_, _, tokens, turn) = parse(message(V1, done).unwrap(), 0).unwrap();
         assert_eq!(tokens.output, 1000, "reasoning is OpenCode output too");
         assert_eq!(turn.map(|t| (t.output, t.ms)), Some((1000, 20_000)));
         let writing = br#"{"role":"assistant","modelID":"m","tokens":{"output":900},"time":{"created":1796186520000}}"#;
-        assert_eq!(parse(writing, 0).unwrap().3, None);
+        assert_eq!(parse(message(V1, writing).unwrap(), 0).unwrap().3, None);
     }
 
     #[test]
@@ -317,7 +366,7 @@ mod tests {
             )
             .unwrap();
         }
-        let (buckets, _, replies) = read_db(&path, 1_796_000_000).unwrap();
+        let (buckets, _, replies) = read_db(&path, 1_796_000_000).unwrap().unwrap();
         assert_eq!(
             replies, 1,
             "user, empty, old and unreadable rows add nothing"
@@ -438,15 +487,15 @@ mod tests {
 
     #[test]
     fn a_message_is_work_from_its_start_to_its_end() {
-        let row = |role: &str, time: &str| format!(r#"{{"role":"{role}","time":{time}}}"#);
+        let span_of = |role: &str, time: &str| {
+            let raw = format!(r#"{{"role":"{role}","time":{time}}}"#);
+            message(V1, raw.as_bytes()).and_then(|m| worked(&m))
+        };
         let done = r#"{"created":1796186500000,"completed":1796186560000}"#;
         let span = Some((1_796_186_500, 1_796_186_560));
-        assert_eq!(worked(row("assistant", done).as_bytes()), span);
-        assert_eq!(worked(row("user", done).as_bytes()), None);
+        assert_eq!(span_of("assistant", done), span);
+        assert_eq!(span_of("user", done), None);
         // Still being written: counted once it ends.
-        assert_eq!(
-            worked(row("assistant", r#"{"created":1796186500000}"#).as_bytes()),
-            None
-        );
+        assert_eq!(span_of("assistant", r#"{"created":1796186500000}"#), None);
     }
 }

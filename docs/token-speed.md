@@ -45,7 +45,7 @@ flowchart LR
   subgraph Logs["The tools' own logs (read-only)"]
     C["Claude Code<br/>projects/**/*.jsonl"]
     X["Codex<br/>sessions/**/rollout-*.jsonl"]
-    O["OpenCode<br/>opencode.db → message"]
+    O["OpenCode<br/>opencode.db → message, session_message"]
   end
   C --> F
   X --> F
@@ -100,6 +100,8 @@ sequenceDiagram
   put the tool's run time into the turn and make the median look like about
   1,000 tok/s, so `token_count` only closes the turn.
 - **OpenCode**: one message row holds `time.created` and `time.completed`.
+  OpenCode 2 also notes `time.streamed`, when the model stopped writing; its
+  turn ends there, before its tools finish.
 - **Cursor, Antigravity, pi**: their records do not say when a reply started
   and ended, so they show a dash, never an estimate.
 
