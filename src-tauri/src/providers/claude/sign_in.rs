@@ -8,7 +8,7 @@
 use serde_json::Value;
 
 use super::desktop::{self, App};
-use super::homes::ClaudeHome;
+use super::homes::{self, ClaudeHome};
 use crate::providers::checks::{self, check};
 use crate::providers::timefmt::now_unix_ms;
 use crate::providers::{CheckState, ProviderError};
@@ -73,9 +73,21 @@ pub(super) fn load(home: &ClaudeHome) -> Result<(Value, Source), ProviderError> 
         );
         return code.map(|root| (root.unwrap_or_default(), Source::Code));
     }
-    let app = desktop::read(now);
+    // The app keeps one sign-in, often another account's (a personal one beside
+    // a Team login here): it stands in only for this folder's own account.
+    let own = homes::account_id(home).or_else(|| match &code {
+        Ok(Some(root)) => oauth_account(root),
+        _ => None,
+    });
+    let app = match desktop::read(now) {
+        App::Token { root, .. } if !app_fits(own.as_deref(), oauth_account(&root).as_deref()) => {
+            App::Elsewhere
+        }
+        app => app,
+    };
     let app_state = match &app {
         App::Absent => CheckState::NotFound,
+        App::Elsewhere => CheckState::Present,
         App::SignedOut => CheckState::SignedOut,
         App::Token { expired: true, .. } => CheckState::Expired,
         App::Token { .. } => CheckState::Used,
@@ -143,4 +155,35 @@ pub(super) fn token_expired(root: &Value) -> bool {
         expires_at
     };
     expires_ms <= now_unix_ms()
+}
+
+/// The account a sign-in belongs to, when it says.
+fn oauth_account(root: &Value) -> Option<String> {
+    root.pointer("/claudeAiOauth/accountUuid")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(String::from)
+}
+
+/// Whether the Claude app's sign-in may stand in for a folder: it is the
+/// folder's own account, or the folder names none.
+fn app_fits(own: Option<&str>, app: Option<&str>) -> bool {
+    match (own, app) {
+        (None, _) => true,
+        (Some(own), Some(app)) => own == app,
+        (Some(_), None) => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_fits;
+
+    #[test]
+    fn the_app_stands_in_only_for_the_same_account() {
+        assert!(app_fits(None, Some("a")));
+        assert!(app_fits(Some("a"), Some("a")));
+        assert!(!app_fits(Some("a"), Some("b")), "another account's figures");
+        assert!(!app_fits(Some("a"), None), "an account the app cannot name");
+    }
 }

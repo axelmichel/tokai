@@ -199,7 +199,7 @@ pub(crate) fn forget_scan() {
 }
 
 /// The account id in a folder's `.claude.json`, if it is signed in.
-fn account_id(home: &ClaudeHome) -> Option<String> {
+pub(crate) fn account_id(home: &ClaudeHome) -> Option<String> {
     let raw = std::fs::read_to_string(home.claude_json()?).ok()?;
     let root: Value = serde_json::from_str(&raw).ok()?;
     root.pointer("/oauthAccount/accountUuid")?

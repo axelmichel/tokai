@@ -35,6 +35,8 @@ pub(super) enum App {
         expired: bool,
     },
     Unreadable(ProviderError),
+    /// Signed in to an account another folder holds (`sign_in::load`): not this one's.
+    Elsewhere,
 }
 
 /// Whether the app has left a folder here, without reading its sign-in.
@@ -56,7 +58,7 @@ pub(super) fn read(now_ms: u64) -> App {
 
 fn rank(app: &App) -> u8 {
     match app {
-        App::Absent => 0,
+        App::Absent | App::Elsewhere => 0,
         App::SignedOut => 1,
         App::Unreadable(_) => 2,
         App::Token { expired: true, .. } => 3,
@@ -228,7 +230,7 @@ mod tests {
                 "claude app: token, expired={expired}, expiresAt={}",
                 root["claudeAiOauth"]["expiresAt"]
             ),
-            App::Absent => log!("claude app: absent"),
+            App::Absent | App::Elsewhere => log!("claude app: absent"),
             App::SignedOut => log!("claude app: signed out"),
             App::Unreadable(err) => log!("claude app: unreadable: {err}"),
         }
