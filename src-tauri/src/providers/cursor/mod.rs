@@ -1,12 +1,17 @@
-//! Cursor desktop usage.
+//! Cursor usage, from the IDE or its command-line agent.
 //!
-//! Reads the local Cursor session from `state.vscdb` (read-only, with the
-//! SQLite built into Tokai) and asks the same Connect endpoints the IDE uses.
-//! Tokai never writes Cursor's database and never refreshes its token: the
-//! token lasts weeks and Cursor renews it whenever it runs.
+//! Reads Cursor's sign-in where it is kept: the IDE's `state.vscdb`
+//! (read-only, with the SQLite built into Tokai), the Cursor CLI's `auth.json`
+//! or OS secret store, or the Grok host's `auth.json` (`cli.rs`); the
+//! freshest token wins (`sign_in.rs`). Then it asks the same Connect
+//! endpoints the IDE uses. Tokai never writes any of these and never
+//! refreshes a token: it lasts weeks and Cursor (or its CLI) renews it
+//! whenever it runs.
 
+mod cli;
 mod map;
 mod safe_storage;
+mod sign_in;
 mod team;
 
 use std::path::PathBuf;
@@ -15,7 +20,7 @@ use serde_json::Value;
 
 use crate::providers::jwt;
 use crate::providers::timefmt::{format_system_now, now_unix_ms};
-use crate::providers::{ProviderBundle, ProviderError};
+use crate::providers::{checks, CheckState, ProviderBundle, ProviderError};
 
 const PERIOD_URL: &str =
     "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage";
@@ -28,29 +33,17 @@ const USAGE_SUMMARY_URL: &str = "https://cursor.com/api/usage-summary";
 const EXPIRED: &str = "Cursor's sign-in has expired. Open Cursor once to refresh it.";
 
 pub(super) fn collect_cursor() -> Result<ProviderBundle, ProviderError> {
-    let auth = read_auth()?;
-    let membership = auth.membership.unwrap_or_default();
-    let access = auth.access_token.ok_or_else(|| {
-        ProviderError::Missing(
-            "Cursor is installed but not signed in. Open Cursor and sign in.".into(),
-        )
-    })?;
-    // Read-only: Tokai never refreshes Cursor's token. It lasts weeks, and
-    // Cursor renews it whenever it runs.
-    if jwt::exp_ms(&access).is_some_and(|exp| exp <= now_unix_ms()) {
-        return Err(ProviderError::Auth(EXPIRED.into()));
-    }
-    let team = auth.team.id;
-    let period = connect_post(PERIOD_URL, &access, team)?;
+    let sign_ins = sign_in::read()?;
+    let (sign_in, period) = first_answer(&sign_ins)?;
+    let (access, team) = (sign_in.token.as_str(), sign_in.team.id);
     // The rest only adds detail; read it side by side so one slow call costs
     // one timeout, not five.
     let (plan, grok_bot, summary, stripe, grants) = std::thread::scope(|scope| {
-        let token = access.as_str();
-        let post = |url: &str| connect_post(url, token, team).unwrap_or(Value::Null);
+        let post = |url: &str| connect_post(url, access, team).unwrap_or(Value::Null);
         let plan = scope.spawn(move || post(PLAN_URL));
         let grok = scope.spawn(move || post(GROK_BOT_URL));
-        let summary = scope.spawn(|| fetch_usage_summary(token, team));
-        let stripe = scope.spawn(|| cursor_com_get(STRIPE_URL, token));
+        let summary = scope.spawn(|| fetch_usage_summary(access, team));
+        let stripe = scope.spawn(|| cursor_com_get(STRIPE_URL, access));
         let grants = scope.spawn(move || post(CREDIT_GRANTS_URL));
         let join = |h: std::thread::ScopedJoinHandle<'_, Value>| h.join().unwrap_or(Value::Null);
         (
@@ -61,9 +54,9 @@ pub(super) fn collect_cursor() -> Result<ProviderBundle, ProviderError> {
             join(grants),
         )
     });
-    let membership = format!("{membership} {}", map::stripe_seat_words(&stripe));
+    let membership = format!("{} {}", sign_in.membership, map::stripe_seat_words(&stripe));
     let mut bundle = map::bundle_from_cursor(
-        &membership,
+        membership.trim(),
         &plan,
         &period,
         &grok_bot,
@@ -71,35 +64,60 @@ pub(super) fn collect_cursor() -> Result<ProviderBundle, ProviderError> {
         Some(format_system_now()),
     );
     map::apply_billing(&mut bundle, &stripe, &grants, (now_unix_ms() / 1000) as i64);
-    team::apply_team(&mut bundle, auth.team.name.as_deref());
+    team::apply_team(&mut bundle, sign_in.team.name.as_deref());
     Ok(bundle)
+}
+
+/// The period read with the first sign-in Cursor accepts. A token that has
+/// not expired can still be refused (signed out elsewhere); the next one is
+/// tried then, so a stale sign-in never hides a working one.
+fn first_answer(sign_ins: &[sign_in::SignIn]) -> Result<(&sign_in::SignIn, Value), ProviderError> {
+    let mut refused = ProviderError::Auth(EXPIRED.into());
+    for sign_in in sign_ins {
+        let place = sign_in.origin.label();
+        match connect_post(PERIOD_URL, &sign_in.token, sign_in.team.id) {
+            Ok(period) => {
+                checks::mark("cursor", place, CheckState::Used);
+                return Ok((sign_in, period));
+            }
+            Err(ProviderError::Auth(_)) => {
+                checks::mark("cursor", place, CheckState::Expired);
+                refused = sign_in.origin.expired();
+            }
+            Err(other) => {
+                // Tried: the request failed on the way (no connection, a
+                // server error), not because of this sign-in.
+                checks::mark("cursor", place, CheckState::Used);
+                return Err(other);
+            }
+        }
+    }
+    Err(refused)
 }
 
 /// The cursor.com session cookie for the signed-in account, for history reads.
 pub(crate) fn session_cookie() -> Result<String, ProviderError> {
-    let access = read_auth()?.access_token.ok_or_else(|| {
-        ProviderError::Missing(
-            "Cursor is installed but not signed in. Open Cursor and sign in.".into(),
-        )
-    })?;
-    if jwt::exp_ms(&access).is_some_and(|exp| exp <= now_unix_ms()) {
-        return Err(ProviderError::Auth(EXPIRED.into()));
-    }
-    let user_id = jwt_user_id(&access)
+    let sign_ins = sign_in::read()?;
+    let access = sign_ins
+        .first()
+        .map(|sign_in| sign_in.token.as_str())
+        .ok_or_else(|| ProviderError::Missing(sign_in::NOT_INSTALLED.into()))?;
+    let user_id = jwt_user_id(access)
         .ok_or_else(|| ProviderError::Parse("Cursor token names no user".into()))?;
     Ok(format!("WorkosCursorSessionToken={user_id}%3A%3A{access}"))
 }
 
 /// `~/.config/Cursor` on Linux, `~/Library/Application Support/Cursor` on
 /// macOS, `%APPDATA%/Cursor` on Windows.
-fn db_path() -> Result<PathBuf, ProviderError> {
-    let config = crate::providers::paths::config()
-        .ok_or_else(|| ProviderError::Missing("Install Cursor and sign in.".into()))?;
-    Ok(config
-        .join("Cursor")
-        .join("User")
-        .join("globalStorage")
-        .join("state.vscdb"))
+fn db_path() -> Option<PathBuf> {
+    let config = crate::providers::paths::config()?;
+    Some(
+        config
+            .join("Cursor")
+            .join("User")
+            .join("globalStorage")
+            .join("state.vscdb"),
+    )
 }
 
 struct CursorAuth {
@@ -109,20 +127,37 @@ struct CursorAuth {
     team: team::ActiveTeam,
 }
 
-/// Cursor's sign-in from its state database, opened read-only with the SQLite
-/// built into Tokai (no system sqlite3 needed, which Windows lacks).
-fn read_auth() -> Result<CursorAuth, ProviderError> {
-    let path = db_path()?;
-    if !path.exists() {
-        return Err(ProviderError::Missing("Install Cursor and sign in.".into()));
-    }
-    let mut auth = read_auth_from(&path)?;
+/// The IDE's sign-in from its state database, opened read-only with the
+/// SQLite built into Tokai (no system sqlite3 needed, which Windows lacks).
+fn ide() -> sign_in::Ide {
+    use sign_in::Found;
+    let absent = |found| sign_in::Ide {
+        found,
+        membership: None,
+        team: team::ActiveTeam::default(),
+    };
+    let Some(path) = db_path().filter(|path| path.exists()) else {
+        return absent(Found::Absent);
+    };
+    let auth = match read_auth_from(&path) {
+        Ok(auth) => auth,
+        Err(err) => return absent(Found::Unreadable(err)),
+    };
     // Cursor may encrypt the token at rest; `path` is
     // <Cursor>/User/globalStorage/state.vscdb and the key sits in <Cursor>.
-    if let (Some(stored), Some(cursor_dir)) = (&auth.access_token, path.ancestors().nth(3)) {
-        auth.access_token = Some(safe_storage::token(stored, cursor_dir)?);
+    let found = match (&auth.access_token, path.ancestors().nth(3)) {
+        (None, _) => Found::SignedOut,
+        (Some(stored), Some(cursor_dir)) => match safe_storage::token(stored, cursor_dir) {
+            Ok(token) => Found::Token(token),
+            Err(err) => Found::Unreadable(err),
+        },
+        (Some(stored), None) => Found::Token(stored.clone()),
+    };
+    sign_in::Ide {
+        found,
+        membership: auth.membership,
+        team: auth.team,
     }
-    Ok(auth)
 }
 
 fn read_auth_from(path: &std::path::Path) -> Result<CursorAuth, ProviderError> {
@@ -241,11 +276,11 @@ fn connect_post(url: &str, access: &str, team: Option<i64>) -> Result<Value, Pro
         .send_json(serde_json::json!({}))
         .map_err(|err| match err {
             ureq::Error::Status(401 | 403, _) => ProviderError::Auth(EXPIRED.into()),
-            other => ProviderError::Io(format!("cursor usage request failed: {other}")),
+            other => super::net::request_error("Cursor", &other, "cursor usage request failed"),
         })?;
     response
         .into_json()
-        .map_err(|err| ProviderError::Parse(format!("cursor usage json: {err}")))
+        .map_err(|err| super::net::body_error("Cursor", &err, "cursor usage json"))
 }
 
 #[cfg(test)]
@@ -363,11 +398,12 @@ mod tests {
         if !crate::providers::live_tests_enabled() {
             return;
         }
-        let Ok(path) = db_path() else {
-            return;
-        };
-        if !path.exists() {
-            return;
+        match sign_in::read() {
+            Ok(found) => log!(
+                "cursor sign-ins, in the order tried: {:?}",
+                found.iter().map(|s| s.origin).collect::<Vec<_>>()
+            ),
+            Err(err) => log!("cursor sign-in: {err}"),
         }
         let bundle = match collect_cursor() {
             Ok(bundle) => bundle,

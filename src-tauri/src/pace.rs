@@ -148,6 +148,7 @@ mod tests {
             info: Vec::new(),
             fetched_at: None,
             status: ProviderStatus::Connected,
+            offline: false,
             resets: Vec::new(),
         }
     }

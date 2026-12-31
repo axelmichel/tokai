@@ -1,5 +1,30 @@
 import type { ActiveSession } from "../lib/types";
 
+/** Speed of each preview session's newest turn: tok/s, its output tokens, the recent average. Antigravity times no turn. */
+const SPEEDS: Record<string, [number, number, number]> = {
+  "Migrate the buy menu to the base UI": [48.3, 1_420, 61.5],
+  "Strata terrain editor follow-up": [24.1, 2_960, 33.8],
+  "Add the retry queue to the sync worker": [37.4, 812, 39],
+  "Card consistency and benchmark dots": [71.6, 640, 68.2],
+  "Fix the flaky date parser test": [112.5, 930, 104],
+  "Untitled session": [41.2, 388, 40.1],
+};
+
+function withSpeed(s: ActiveSession, now: number): ActiveSession {
+  const speed = SPEEDS[s.title];
+  if (!speed) return s;
+  const [tokS, output, recent] = speed;
+  return {
+    ...s,
+    lastTurnTokS: tokS,
+    lastTurnOutput: output,
+    lastTurnMs: Math.round((output / tokS) * 1000),
+    lastTurnAt: s.lastAt,
+    recentTokS: recent,
+    burnPerMin: s.lastAt > now - 300 ? Math.round(s.hourTokens / 60) : 0,
+  };
+}
+
 /** Browser-preview sessions only (never inside the app): made-up titles and projects. */
 export function sampleSessions(): ActiveSession[] {
   const sessions = baseSessions();
@@ -85,5 +110,5 @@ function baseSessions(): ActiveSession[] {
       52_000,
     ),
     child,
-  ];
+  ].map((s) => withSpeed(s, now));
 }

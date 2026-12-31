@@ -3,6 +3,7 @@
 // feature. Every element's resting style is its final frame, so with reduced
 // motion (tokens.css turns animations off) everything simply shows.
 import { For, Index } from "solid-js";
+import { t } from "../../lib/i18n";
 
 /** Tool colors, in the order the charts use them. */
 const SERIES = ["claude", "codex", "cursor", "opencode", "agy"] as const;
@@ -93,7 +94,7 @@ export function Odometer(props: { from: string | null; to: string; delay?: numbe
     return out;
   };
   return (
-    <span class="fx-odo" role="img" aria-label={`Version ${props.to}`}>
+    <span class="fx-odo" role="img" aria-label={t("whatsNew.version", { version: props.to })}>
       <Index each={cells()}>
         {(cell) =>
           cell().text ? (

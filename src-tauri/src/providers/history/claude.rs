@@ -4,25 +4,29 @@
 //! replies are counted once by message id + request id.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub(super) use super::claude_line::parse;
 use super::claude_line::{reply_of, ClaudeLine, Reply};
+pub(super) use super::claude_roots::{account_of, roots};
+use super::claude_roots::{tagged, totals_of, BucketMap};
 use super::leaks::{ClaudeScan, Leaks};
 use super::sessions::project_name;
+use super::speed::{self, ClaudeClock, Closed};
+use super::spent::subagent_logs;
 use super::stats::FileStats;
-use super::tail::has;
-use super::{
-    add_to, load_index, read_new_lines, recent_jsonl, save_index, FileCursor, SourceRead, Totals,
-};
-use crate::providers::claude::homes::{self, ClaudeHome};
+use super::tail::{has, modified};
+use super::work::Step;
+use super::{add_to, read_new_lines, recent_jsonl, FileCursor, Scan, SourceRead, Totals};
 use serde::{Deserialize, Serialize};
 
 const INDEX: &str = "history-claude";
-/// 3: file cursors carry session stats, so every transcript is read again once.
-/// 4: totals are kept per config folder, so each account's tokens stay apart.
-const VERSION: u32 = 4;
+/// 5: when agents worked is kept too (#167), so every log is read again once.
+/// 6: totals are kept per config folder, so each account's tokens stay apart.
+const VERSION: u32 = 6;
+/// Mixed into a reply's key to mark its timing as counted in `seen`.
+const TIMED: u64 = 0x7469_6d65_6400_0001;
 
 #[derive(Default, Serialize, Deserialize)]
 struct Index {
@@ -34,83 +38,34 @@ struct Index {
     totals: HashMap<String, Totals>,
 }
 
-/// A transcript folder and whose tokens it holds.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Root {
-    pub dir: PathBuf,
-    /// The config folder's key: what the index keeps totals under.
-    pub folder: String,
-    /// The account the tokens count for (see `homes::ClaudeHome::account`).
-    pub account: String,
-}
-
-/// Where Claude Code keeps transcripts: every shown config folder's
-/// `projects`, and the XDG-style `~/.config/claude` newer versions use.
-pub(super) fn roots() -> Vec<Root> {
-    let home = crate::providers::paths::home().ok();
-    let config = crate::providers::paths::config();
-    roots_of(&homes::shown(), home.as_deref(), config.as_deref())
-}
-
-fn roots_of(homes: &[ClaudeHome], home: Option<&Path>, config: Option<&Path>) -> Vec<Root> {
-    // The same folder can arrive by two routes (CLAUDE_CONFIG_DIR and XDG).
-    let mut seen = std::collections::HashSet::new();
-    homes
-        .iter()
-        .flat_map(|h| {
-            h.roots_in(home, config)
-                .into_iter()
-                .map(move |dir| (h, dir))
+/// Sessions written to since `since`, by their own log or a subagent's. The
+/// subagents' logs sit in nested folders and belong to their session.
+pub(super) fn session_files(since: i64) -> Vec<PathBuf> {
+    let projects = roots()
+        .into_iter()
+        .filter_map(|r| std::fs::read_dir(r.dir).ok());
+    let files = projects
+        .flatten()
+        .flatten()
+        .filter_map(|project| std::fs::read_dir(project.path()).ok());
+    files
+        .flatten()
+        .flatten()
+        .filter(|file| file.path().extension().is_some_and(|e| e == "jsonl"))
+        .filter(|file| {
+            modified(file).is_some_and(|m| m >= since)
+                || !subagent_logs(&file.path(), since).is_empty()
         })
-        .filter(|(_, dir)| dir.is_dir())
-        .filter(|(_, dir)| seen.insert(std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone())))
-        .map(|(h, dir)| Root {
-            dir,
-            folder: h.key.clone(),
-            account: h.account.clone(),
-        })
+        .map(|file| file.path())
         .collect()
 }
 
-/// The account a transcript's tokens count for ("" for the default).
-pub(super) fn account_of(path: &Path, roots: &[Root]) -> String {
-    roots
-        .iter()
-        .find(|r| path.starts_with(&r.dir))
-        .map(|r| r.account.clone())
-        .unwrap_or_default()
-}
-
-/// Top-level transcripts only: sub-agent files live in nested folders and belong to their parent.
-pub(super) fn session_files(since: i64) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for root in roots() {
-        let Ok(projects) = std::fs::read_dir(root.dir) else {
-            continue;
-        };
-        for project in projects.flatten() {
-            let Ok(files) = std::fs::read_dir(project.path()) else {
-                continue;
-            };
-            for file in files.flatten() {
-                let path = file.path();
-                if path.extension().is_some_and(|e| e == "jsonl")
-                    && super::tail::modified(&file).is_some_and(|m| m >= since)
-                {
-                    out.push(path);
-                }
-            }
-        }
-    }
-    out
-}
-
-pub(super) fn read(since: i64, _now: i64) -> SourceRead {
+pub(super) fn read(since: i64, _now: i64, scan: Scan) -> SourceRead {
     let roots = roots();
     if roots.is_empty() {
         return SourceRead::not_set_up("claude", "No Claude Code transcripts on this machine.");
     }
-    let mut index: Index = load_index(INDEX, VERSION);
+    let mut index: Index = scan.load(INDEX, VERSION);
     index.version = VERSION;
     // A folder no longer read (hidden in Settings) takes its totals with it:
     // its files are dropped below, so showing it again reads them afresh.
@@ -150,7 +105,7 @@ pub(super) fn read(since: i64, _now: i64) -> SourceRead {
         }
         // A first scan can take a while; keep progress if Tokai quits midway.
         index.totals = totals_of(&totals, since);
-        save_index(INDEX, &index);
+        scan.save(INDEX, &index);
     }
 
     // Forget files and replies that have aged out of the window.
@@ -161,7 +116,7 @@ pub(super) fn read(since: i64, _now: i64) -> SourceRead {
     index.files.retain(|k, _| live.contains(k));
     index.seen.retain(|_, hour| *hour >= since);
     index.totals = totals_of(&totals, since);
-    save_index(INDEX, &index);
+    scan.save(INDEX, &index);
     let stats = index
         .files
         .iter()
@@ -185,31 +140,6 @@ pub(super) fn read(since: i64, _now: i64) -> SourceRead {
         ..SourceRead::ok("claude", tagged(index.totals, &roots), note)
     }
 }
-
-type BucketMap = HashMap<(i64, String), super::HourBucket>;
-
-fn totals_of(totals: &HashMap<String, BucketMap>, since: i64) -> HashMap<String, Totals> {
-    totals
-        .iter()
-        .map(|(folder, map)| (folder.clone(), Totals::from_map(map.clone(), since)))
-        .collect()
-}
-
-/// Every folder's buckets, each named after the account it counts for.
-fn tagged(totals: HashMap<String, Totals>, roots: &[Root]) -> Vec<super::HourBucket> {
-    let mut buckets = Vec::new();
-    for (folder, t) in totals {
-        let Some(root) = roots.iter().find(|r| r.folder == folder) else {
-            continue;
-        };
-        buckets.extend(t.buckets.into_iter().map(|b| super::HourBucket {
-            account: root.account.clone(),
-            ..b
-        }));
-    }
-    buckets
-}
-
 /// Files read in parallel per chunk; progress is saved after each chunk.
 const CHUNK: usize = 64;
 
@@ -219,6 +149,8 @@ struct FileRead {
     cursor: FileCursor,
     /// Replies in file order, not yet deduplicated.
     replies: Vec<Reply>,
+    /// Replies whose turn closed in this read, with their timing.
+    timings: Vec<Closed>,
     leaks: Leaks,
     project: Option<String>,
     failed: bool,
@@ -262,13 +194,29 @@ fn read_file(path: PathBuf, mut cursor: FileCursor, since: i64) -> FileRead {
     }
     let mut scan = ClaudeScan::default();
     let mut replies = Vec::new();
+    let mut timings = Vec::new();
+    let mut clock: ClaudeClock = serde_json::from_value(cursor.state.clone()).unwrap_or_default();
     let mut project = None;
     let mut need_project = cursor.stats.project.is_empty();
+    let mut work = std::mem::take(&mut cursor.stats.work);
     let needles: [&[u8]; 2] = [b"\"usage\"", b"\"type\":\"user\""];
     let result = read_new_lines(&path, &mut cursor, &needles, |raw| {
         let leak = ClaudeScan::wants(raw);
         let usage = has(raw, b"\"usage\"");
         let cwd = need_project && has(raw, b"\"cwd\"");
+        // Every user line, tool results too, starts the next reply's clock.
+        if has(raw, b"\"type\":\"user\"") {
+            let tool_result = has(raw, b"\"tool_result\"");
+            if let Some(ms) = speed::claude_user_ms(raw) {
+                timings.extend(clock.user(ms, tool_result));
+                let step = if tool_result {
+                    Step::Agent
+                } else {
+                    Step::Prompt
+                };
+                work.step(ms / 1000, step);
+            }
+        }
         if !(leak || usage || cwd) {
             return;
         }
@@ -285,14 +233,25 @@ fn read_file(path: PathBuf, mut cursor: FileCursor, since: i64) -> FileRead {
             need_project = name.is_empty();
             project = (!name.is_empty()).then_some(name);
         }
-        if usage {
-            replies.extend(reply_of(&line, since));
+        let ms = speed::line_ms(line.timestamp.as_deref());
+        if let Some(ms) = ms.filter(|_| usage && line.kind.as_deref() == Some("assistant")) {
+            work.claude_reply(ms / 1000, raw);
+        }
+        if let Some(reply) = reply_of(&line, since).filter(|_| usage) {
+            if let Some(ms) = ms {
+                let (key, at, model, tokens) = &reply;
+                timings.extend(clock.reply(*key, *at, model, tokens.output, ms));
+            }
+            replies.push(reply);
         }
     });
+    cursor.state = serde_json::to_value(&clock).unwrap_or_default();
+    cursor.stats.work = work;
     FileRead {
         path,
         cursor,
         replies,
+        timings,
         leaks: scan.leaks,
         project,
         failed: result.is_err(),
@@ -322,6 +281,21 @@ fn count_file(
         let context = tokens.input + tokens.cache_read + tokens.cache_write;
         stats.turn(at, &tokens, context);
     }
+    // A reply copied into a resumed session is timed once too.
+    for (reply, turn) in read.timings {
+        if let Some(key) = reply.key.map(|k| k ^ TIMED) {
+            if seen.insert(key, reply.at).is_some() {
+                continue;
+            }
+        }
+        speed::add_timed(
+            totals,
+            "claude",
+            &reply.model,
+            reply.at,
+            (turn.output, turn.ms),
+        );
+    }
     if cursor.offset > 0 {
         stats.add_leaks(read.leaks, Leaks::default());
         stats.forget_before(since);
@@ -335,98 +309,70 @@ mod tests {
     use super::*;
     use crate::providers::timefmt::parse_iso_to_unix;
 
-    fn folder(dir: PathBuf, key: &str, account: &str) -> ClaudeHome {
-        ClaudeHome {
-            dir,
-            key: key.into(),
-            account: account.into(),
-            label: key.into(),
-            hidden: false,
-            added: false,
-        }
-    }
-
     #[test]
-    fn each_transcript_folder_is_read_once_and_xdg_is_found_everywhere() {
-        let home = std::env::temp_dir().join(format!("tokai-a06-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        let xdg = home.join(".config").join("claude");
-        std::fs::create_dir_all(xdg.join("projects")).unwrap();
-        std::fs::create_dir_all(home.join(".claude").join("projects")).unwrap();
-        std::fs::create_dir_all(home.join(".claude-work").join("projects")).unwrap();
-        let homes = [
-            folder(home.join(".claude"), "", ""),
-            folder(home.join(".claude-work"), "w1", "w1"),
+    fn a_reply_is_timed_once_from_its_prompt_to_its_last_line() {
+        let dir = std::env::temp_dir().join(format!("tokai-claude-speed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = |t: &str| format!("2026-12-07T17:{t}Z");
+        let user = |t: &str| {
+            format!(
+                r#"{{"type":"user","timestamp":"{}","message":{{"role":"user","content":"go"}}}}"#,
+                at(t)
+            )
+        };
+        let result = |t: &str| {
+            format!(
+                r#"{{"type":"user","timestamp":"{}","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"t","content":"ok"}}]}}}}"#,
+                at(t)
+            )
+        };
+        let reply = |t: &str, id: &str, out: u64| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"{}","requestId":"r-{id}","message":{{"id":"{id}","model":"claude-opus-5-5","usage":{{"input_tokens":10,"output_tokens":{out}}}}}}}"#,
+                at(t)
+            )
+        };
+        let session = [
+            user("00:00.000"),
+            reply("00:04.000", "a", 600),
+            reply("00:10.000", "a", 600),
+            // The tool runs 50 s; the next reply is timed from its result.
+            result("01:00.000"),
+            reply("01:05.500", "b", 300),
+            user("02:00.000"),
         ];
-        // Linux: paths::config() is ~/.config, so the XDG folder arrives twice.
-        let linux = roots_of(&homes, Some(&home), Some(&home.join(".config")));
-        // macOS: paths::config() is Application Support; ~/.config/claude still holds transcripts.
-        let mac = roots_of(
-            &homes,
-            Some(&home),
-            Some(&home.join("Library/Application Support")),
-        );
-        let _ = std::fs::remove_dir_all(&home);
-        assert_eq!(linux.len(), 3, "a folder read twice: {linux:?}");
-        assert!(
-            mac.iter()
-                .any(|r| r.dir == xdg.join("projects") && r.account.is_empty()),
-            "~/.config/claude missed: {mac:?}"
-        );
-        let work = mac.iter().find(|r| r.folder == "w1").expect("work folder");
-        assert_eq!(account_of(&work.dir.join("p/s.jsonl"), &mac), "w1");
-        assert_eq!(account_of(&xdg.join("projects/p/s.jsonl"), &mac), "");
-    }
-
-    #[test]
-    fn each_folder_keeps_its_own_tokens_under_its_account() {
-        let bucket = |model: &str| super::super::HourBucket {
-            source: "claude".into(),
-            model: model.into(),
-            hour: 900,
-            input: 1,
-            ..Default::default()
-        };
-        let totals: HashMap<String, Totals> = [
-            (
-                "".to_string(),
-                Totals {
-                    buckets: vec![bucket("m")],
-                },
-            ),
-            (
-                "w1".to_string(),
-                Totals {
-                    buckets: vec![bucket("m")],
-                },
-            ),
-            (
-                "w2".to_string(),
-                Totals {
-                    buckets: vec![bucket("m")],
-                },
-            ),
-            (
-                "gone".to_string(),
-                Totals {
-                    buckets: vec![bucket("m")],
-                },
-            ),
-        ]
-        .into();
-        let root = |folder: &str, account: &str| Root {
-            dir: PathBuf::from(folder),
-            folder: folder.into(),
-            account: account.into(),
-        };
-        // w2 is signed in to the same account as w1; "gone" is hidden now.
-        let roots = [root("", ""), root("w1", "w1"), root("w2", "w1")];
-        let mut accounts: Vec<String> = tagged(totals, &roots)
-            .into_iter()
-            .map(|b| b.account)
+        // A resumed session copies reply a, prompt and all.
+        let copy = [
+            user("00:00.000"),
+            reply("00:10.000", "a", 600),
+            user("00:30.000"),
+        ];
+        let files: Vec<PathBuf> = [session.join("\n"), copy.join("\n")]
+            .iter()
+            .enumerate()
+            .map(|(n, body)| {
+                let path = dir.join(format!("{n}.jsonl"));
+                std::fs::write(&path, format!("{body}\n")).unwrap();
+                path
+            })
             .collect();
-        accounts.sort();
-        assert_eq!(accounts, ["", "w1", "w1"]);
+        let since = parse_iso_to_unix("2026-12-01T00:00:00Z").unwrap();
+        let jobs = files
+            .iter()
+            .map(|p| (p.clone(), FileCursor::default()))
+            .collect();
+        let (mut seen, mut totals) = (HashMap::new(), HashMap::new());
+        for read in read_parallel(jobs, since) {
+            count_file(read, &mut seen, &mut totals, since);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let timed = totals
+            .values()
+            .fold((0, 0), |(o, m), b| (o + b.timed_output, m + b.timed_ms));
+        // a: 600 in 10 s; b: 300 in 5.5 s; the copy of a adds nothing.
+        assert_eq!(timed, (900, 15_500));
+        assert_eq!(totals.values().map(|b| b.output).sum::<u64>(), 900);
     }
 
     #[test]

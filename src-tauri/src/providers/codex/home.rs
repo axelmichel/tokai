@@ -19,15 +19,37 @@ use serde_json::Value;
 use crate::providers::ProviderError;
 
 /// `CODEX_HOME` when Tokai was started with it, else the active Omarchy
-/// account's folder, else `~/.codex`.
-pub(super) fn codex_home() -> Result<PathBuf, ProviderError> {
+/// account's folder, else `~/.codex`. On Windows, when `~/.codex` holds
+/// no sign-in (no `auth.json` and nothing in Credential Manager), a
+/// signed-in Codex inside a running WSL distro (`wsl.rs`). History reads
+/// the same folder.
+pub(crate) fn codex_home() -> Result<PathBuf, ProviderError> {
     if let Some(dir) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(dir));
     }
     if let Some(dir) = active_home() {
         return Ok(dir);
     }
-    Ok(crate::providers::paths::home()?.join(".codex"))
+    let default = crate::providers::paths::home()?.join(".codex");
+    if cfg!(windows) && !signed_in_here(&default) {
+        if let Some(dir) = super::wsl::signed_in_home() {
+            return Ok(dir);
+        }
+    }
+    Ok(default)
+}
+
+/// Whether Codex is signed in in this folder: its `auth.json`, or its entry
+/// in the credential store (keyring mode). A store that cannot be read counts
+/// as signed in, so its error shows rather than another sign-in's figures.
+fn signed_in_here(home: &Path) -> bool {
+    let store =
+        || crate::providers::secrets::read(super::KEYRING_SERVICE, &super::keyring_account(home));
+    signed_in(home.join("auth.json").is_file(), store)
+}
+
+fn signed_in(file: bool, store: impl FnOnce() -> Result<Option<String>, String>) -> bool {
+    file || !matches!(store(), Ok(None))
 }
 
 /// The active added account's folder, or `None` for `~/.codex` (no list,
@@ -76,6 +98,17 @@ fn active_home_in(raw: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Codex in WSL is looked for only when this folder has no sign-in at all:
+    /// a keyring-mode sign-in has no auth.json but must still win.
+    #[test]
+    fn a_keyring_sign_in_keeps_codex_on_windows() {
+        let unused = || -> Result<Option<String>, String> { panic!("the file already answers") };
+        assert!(signed_in(true, unused));
+        assert!(signed_in(false, || Ok(Some("{}".into()))));
+        assert!(signed_in(false, || Err("store locked".into())));
+        assert!(!signed_in(false, || Ok(None)));
+    }
 
     const WORK: &str = "/home/me/.local/state/omarchy/agents/accounts/codex/work";
 

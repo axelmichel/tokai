@@ -1,4 +1,6 @@
 import { For, Show } from "solid-js";
+import { t } from "../../lib/i18n";
+import { Branded } from "./Branded";
 import { Burst, Odometer } from "./fx";
 
 const SERIES = ["claude", "cursor", "codex", "agy", "opencode"];
@@ -35,20 +37,20 @@ export default function Intro(props: {
           <Burst delay={1150} spread={150} count={40} />
         </Show>
         <div class="wn-intro__center">
-          <span class="wn-intro__kicker">{props.from ? "Updated to" : "You're on"}</span>
+          <span class="wn-intro__kicker">{t(props.from ? "whatsNew.updatedTo" : "whatsNew.youreOn")}</span>
           <Show when={props.live}>
             <Odometer from={props.from} to={props.to} delay={250} />
           </Show>
         </div>
       </div>
       <h1 class="wn-intro__title">
-        What's new in <span class="wn-wordmark">tokai</span>
+        <Branded text="whatsNew.title" />
       </h1>
       <p class="wn-intro__sub" aria-live="polite">
         {props.summary}
       </p>
       <button type="button" class="wn-cta" onClick={() => props.onStart()} disabled={props.loading}>
-        {props.loading ? "One moment…" : "Take the tour"}
+        {t(props.loading ? "whatsNew.moment" : "whatsNew.tour")}
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <path
             d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"

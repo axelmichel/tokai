@@ -121,7 +121,16 @@ fn update(app: &AppHandle, shown: &mut Shown, ring: &Ring, rgba: Vec<u8>) -> tau
         tray.set_icon(Some(Image::new_owned(rgba.clone(), ring.size, ring.size)))?;
         shown.rgba = rgba;
     }
-    if shown.lines != ring.lines {
+    if shown.lines.len() == ring.lines.len() {
+        // New figures go in the same items. Some Linux tray hosts lose the menu's
+        // order when lines are taken out and put in ("Refresh now" below Quit).
+        for ((item, old), new) in shown.items.iter().zip(&mut shown.lines).zip(&ring.lines) {
+            if old != new {
+                item.set_text(new)?;
+                old.clone_from(new);
+            }
+        }
+    } else {
         // The old lines and their separator, then the new ones in their place.
         for _ in 0..=shown.items.len() {
             shown.menu.remove_at(0)?;

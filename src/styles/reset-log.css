@@ -1,0 +1,98 @@
+/* Analytics → Limits: what each limit had left at each reset (issue 168). */
+
+.reset-log {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 22px 28px;
+}
+
+.reset-log__note {
+  margin: 0;
+  color: var(--tokai-muted);
+  font-size: 12.5px;
+}
+
+.reset-log__limit {
+  min-width: 0;
+}
+
+.reset-log__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.reset-log__stat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 0 8px;
+  color: var(--tokai-muted);
+  font-size: 11.5px;
+}
+
+.reset-log__stat strong {
+  color: var(--tokai-fg);
+  font-size: 18px;
+  font-weight: 650;
+}
+
+/* Each column's track is the whole limit: a tall fill is a lot left unused, an empty track none. */
+.reset-log__cols {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--tokai-border);
+}
+
+.reset-log__col {
+  position: relative;
+  flex: 0 1 18px;
+  display: flex;
+  align-items: flex-end;
+  border-radius: 4px 4px 0 0;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.reset-log__col > [class^="series-"] {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+}
+
+.reset-log__col:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Last read long before the reset: at most this much was left. */
+.reset-log__col.is-early > [class^="series-"] {
+  opacity: 0.4;
+}
+
+.reset-log__col.is-unknown:not(:hover) {
+  background: none;
+}
+
+/* Tokai was not running: a dotted place on the baseline, no figure. */
+.reset-log__col.is-unknown::after {
+  content: "";
+  position: absolute;
+  inset: auto 3px 3px;
+  border-bottom: 2px dotted var(--tokai-muted);
+}
+
+/* The tip's words, for a screen reader. */
+.reset-log__text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

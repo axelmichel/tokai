@@ -1,0 +1,39 @@
+/* Where Tokai looked for a tool's sign-in, and "Report this problem" (ReportLink.tsx). */
+/* "Report this problem": a quiet text link after a failing tool's reason. */
+.report-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tokai-muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.report-link:hover,
+.report-link:focus-visible {
+  color: var(--tokai-fg);
+}
+
+/* Analytics → Sources: the places checked under a tool that is not connected or failing. */
+.source-card__looked {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--tokai-muted);
+}
+.source-card__looked ul {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+.source-card__looked li.is-used {
+  color: var(--tokai-good);
+}
+.source-card__looked li.is-expired,
+.source-card__looked li.is-unreadable {
+  color: var(--tokai-warn);
+}
+.source-card__looked-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

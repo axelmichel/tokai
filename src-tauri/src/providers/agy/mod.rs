@@ -10,13 +10,18 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::providers::checks::{self, check};
 use crate::providers::meter::{self, Meters};
 use crate::providers::timefmt::{now_unix_ms, parse_iso_to_unix};
-use crate::providers::{ProviderBundle, ProviderError, UsageLimit};
+use crate::providers::{CheckState, ProviderBundle, ProviderError, UsageLimit};
 
 const REUSE_MS: u64 = 5 * 60 * 1000;
 const RUN_TIMEOUT: Duration = Duration::from_secs(45);
 const NOT_INSTALLED: &str = "Install Antigravity (agy), then run agy and sign in with Google.";
+/// The Antigravity app or IDE without the CLI: limits are read through agy,
+/// which shares the app's sign-in.
+const APP_ONLY: &str = "Antigravity is installed, but Tokai reads its limits through the agy command, which shares the app's sign-in. Install the Antigravity CLI (agy), then run agy once.";
+const NOT_FOUND: &str = "Antigravity is set up, but Tokai can't find the agy command (looked on PATH and where its installer puts it). Reinstall the Antigravity CLI, or report this.";
 
 /// agy's folder: `AGY_HOME`, else `~/.gemini/antigravity-cli`.
 pub(crate) fn base_dir() -> Result<PathBuf, ProviderError> {
@@ -35,10 +40,59 @@ struct Cached {
 
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 
-pub(super) fn collect_agy() -> Result<ProviderBundle, ProviderError> {
-    if !base_dir()?.exists() {
-        return Err(ProviderError::Missing(NOT_INSTALLED.into()));
+/// Every folder of Antigravity conversations Tokai reads: the CLI's, then
+/// the 2.0 app's (`antigravity-acp`) and the IDE's (`antigravity-ide`),
+/// when they exist. All keep one SQLite file per conversation.
+pub(crate) fn conversation_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = base_dir()
+        .ok()
+        .map(|b| b.join("conversations"))
+        .into_iter()
+        .collect();
+    if let Ok(home) = crate::providers::paths::home() {
+        let gemini = home.join(".gemini");
+        dirs.extend(
+            ["antigravity-acp", "antigravity-ide"].map(|d| gemini.join(d).join("conversations")),
+        );
     }
+    dirs.retain(|dir| dir.is_dir());
+    dirs.dedup();
+    dirs
+}
+
+/// The Antigravity app or IDE, by the folders they keep beside agy's.
+fn app_installed() -> bool {
+    crate::providers::paths::home().is_ok_and(|home| {
+        let gemini = home.join(".gemini");
+        ["antigravity-ide", "antigravity-acp", "antigravity"]
+            .iter()
+            .any(|dir| gemini.join(dir).is_dir())
+    })
+}
+
+pub(super) fn collect_agy() -> Result<ProviderBundle, ProviderError> {
+    let program = agy_program();
+    let app = app_installed();
+    let mut found = vec![check(
+        "agy command",
+        if program.is_some() {
+            CheckState::Used
+        } else {
+            CheckState::NotFound
+        },
+    )];
+    if app {
+        found.push(check("Antigravity app or IDE", CheckState::Present));
+    }
+    checks::record("agy", found);
+    if !base_dir()?.exists() && program.is_none() {
+        return Err(ProviderError::Missing(
+            if app { APP_ONLY } else { NOT_INSTALLED }.into(),
+        ));
+    }
+    let Some(program) = program else {
+        return Err(ProviderError::Io(NOT_FOUND.into()));
+    };
     let now_ms = now_unix_ms();
     let mut cache = CACHE.lock().unwrap_or_else(|p| p.into_inner());
     // Failures wait out the same five minutes, so a broken agy is not respawned every refresh.
@@ -46,7 +100,7 @@ pub(super) fn collect_agy() -> Result<ProviderBundle, ProviderError> {
     let (result, at_ms) = match fresh {
         Some(c) => (c.result.clone(), c.at_ms),
         None => {
-            let result = run_usage().and_then(|out| limits_from(&out));
+            let result = run_usage(&program).and_then(|out| limits_from(&out));
             *cache = Some(Cached {
                 at_ms: now_ms,
                 result: result.clone(),
@@ -70,8 +124,8 @@ pub(super) fn collect_agy() -> Result<ProviderBundle, ProviderError> {
 }
 
 /// `agy -p /usage`, with a hard time limit. Never asks the model anything.
-fn run_usage() -> Result<String, ProviderError> {
-    let mut command = Command::new(agy_program());
+fn run_usage(program: &std::path::Path) -> Result<String, ProviderError> {
+    let mut command = Command::new(program);
     command
         .args(["-p", "/usage", "--print-timeout", "30s"])
         .stdin(Stdio::null())
@@ -156,20 +210,35 @@ fn end_group(child: &mut std::process::Child) {
     let _ = child.kill();
 }
 
-/// `agy` on PATH, else where its installer puts it (a GUI launch often lacks `~/.local/bin`).
-fn agy_program() -> PathBuf {
-    let fallback = crate::providers::paths::home()
-        .ok()
-        .map(|home| home.join(".local").join("bin").join("agy"))
-        .filter(|path| path.is_file());
+/// `agy` on PATH, else where its installers put it: a GUI launch often lacks
+/// `~/.local/bin` (and Homebrew's folder on macOS), and the Windows installer
+/// does not add `%LOCALAPPDATA%\agy\bin` to PATH at all. None when agy is
+/// in none of them.
+fn agy_program() -> Option<PathBuf> {
     let on_path = std::env::var_os("PATH").is_some_and(|paths| {
         std::env::split_paths(&paths)
             .any(|dir| dir.join("agy").is_file() || dir.join("agy.exe").is_file())
     });
-    match fallback {
-        Some(path) if !on_path => path,
-        _ => PathBuf::from("agy"),
+    if on_path {
+        return Some(PathBuf::from("agy"));
     }
+    installer_places().into_iter().find(|path| path.is_file())
+}
+
+fn installer_places() -> Vec<PathBuf> {
+    let mut places = Vec::new();
+    if cfg!(windows) {
+        if let Some(local) = crate::providers::paths::local_data() {
+            places.push(local.join("agy").join("bin").join("agy.exe"));
+        }
+    } else {
+        if let Ok(home) = crate::providers::paths::home() {
+            places.push(home.join(".local").join("bin").join("agy"));
+        }
+        // Homebrew's cask (`antigravity-cli`) on Apple silicon and Intel Macs.
+        places.extend(["/opt/homebrew/bin/agy", "/usr/local/bin/agy"].map(PathBuf::from));
+    }
+    places
 }
 
 /// `/usage` rows are tab-separated: group, limit name, percent remaining, reset time.
@@ -206,6 +275,23 @@ fn limits_from(text: &str) -> Result<Vec<UsageLimit>, ProviderError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Windows installer leaves agy off PATH, in %LOCALAPPDATA%\agy\bin.
+    #[test]
+    fn looks_where_the_installers_put_agy() {
+        let places = installer_places();
+        if cfg!(windows) {
+            assert!(
+                places.iter().any(|p| p.ends_with("agy/bin/agy.exe")),
+                "{places:?}"
+            );
+        } else {
+            assert!(
+                places.iter().any(|p| p.ends_with(".local/bin/agy")),
+                "{places:?}"
+            );
+        }
+    }
 
     #[cfg(unix)]
     #[test]

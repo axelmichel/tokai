@@ -1,31 +1,28 @@
+import { t } from "./i18n.ts";
 import type { ActivitySlot, LeakSession, UsageHistory } from "./types";
 
 /**
  * Agent peaks and the history leak ranking, ported from Token Furnace
- * (PRD-028, `core/analyze/issues.ts`). Pure, with type-only imports, so
+ * (PRD-028, `core/analyze/issues.ts`). Pure, so
  * `node src/lib/insights.check.ts` can check it.
  */
 
 export type LeakKind = LeakSession["kinds"][number];
 
-export const LEAK_TITLES: Record<LeakKind, string> = {
-  context: "Sessions compact too late",
-  reads: "The caller reads files and logs itself",
-  wakeups: "Too many wakeups",
-  loop: "Autonomous loops run without a budget",
-};
+/** `say` is `english` in an agent's prompt. */
+export const leakTitle = (kind: LeakKind, say = t): string => say(`leak.title.${kind}`);
 
 /** What one session measured for a leak, in a few words. */
-export function leakMeasure(s: LeakSession, kind: LeakKind): string {
+export function leakMeasure(s: LeakSession, kind: LeakKind, say = t): string {
   switch (kind) {
     case "context":
-      return `context peaked at ${Math.round(s.peakContext / 1000)}k`;
+      return say("leak.measure.context", { context: Math.round(s.peakContext / 1000) });
     case "reads":
-      return `${s.reads} file and log reads`;
+      return say("leak.measure.reads", { count: s.reads });
     case "wakeups":
-      return `${s.wakeups} wakeups`;
+      return say("leak.measure.wakeups", { count: s.wakeups });
     case "loop":
-      return `${s.turns} turns for ${s.prompts} prompts`;
+      return say("leak.measure.loop", { count: s.turns, prompts: s.prompts });
   }
 }
 

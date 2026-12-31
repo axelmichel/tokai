@@ -1,0 +1,10 @@
+/* The line under a 90D, 12M or 24M chart (issue 154): older records being read, and where each tool's begin. */
+.long-note p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--tokai-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}

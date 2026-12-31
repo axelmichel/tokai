@@ -7,10 +7,13 @@
 // Writes <out-dir>/<YYYY-MM-DD>.json. Run weekly by .github/workflows/stats.yml,
 // which keeps the snapshots on the `stats` branch. GITHUB_TOKEN reads the public
 // endpoints; the traffic endpoints (views, clones, referrers) need repository
-// Administration read, so they are read only when STATS_TOKEN is set.
+// Administration read, so they are read only when STATS_TOKEN is set. The
+// website's own visit counts come from GoatCounter with GOATCOUNTER_TOKEN
+// (scripts/goatcounter-read.mjs, #125).
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readSite } from "./goatcounter-read.mjs";
 
 const REPO = "rsaz/tokai";
 const API = `https://api.github.com/repos/${REPO}`;
@@ -43,8 +46,8 @@ export function releaseCounts(release) {
   };
 }
 
-/** The snapshot from the API answers; traffic is null without the token. */
-export function snapshot({ repo, releases, traffic }, now = new Date()) {
+/** The snapshot from the API answers; traffic and site are null without their tokens. */
+export function snapshot({ repo, releases, traffic, site = null }, now = new Date()) {
   return {
     date: now.toISOString().slice(0, 10),
     takenAt: now.toISOString(),
@@ -55,6 +58,7 @@ export function snapshot({ repo, releases, traffic }, now = new Date()) {
     },
     releases: releases.filter((r) => !r.draft && !r.prerelease).map(releaseCounts),
     traffic,
+    site,
   };
 }
 
@@ -92,13 +96,16 @@ async function readTraffic(token) {
 async function main(outDir) {
   const token = process.env.GITHUB_TOKEN;
   const [repo, releases] = await Promise.all([get("", token), get("/releases?per_page=100", token)]);
-  const traffic = await readTraffic(process.env.STATS_TOKEN);
-  const snap = snapshot({ repo, releases, traffic });
+  const [traffic, site] = await Promise.all([
+    readTraffic(process.env.STATS_TOKEN),
+    readSite(process.env.GOATCOUNTER_TOKEN),
+  ]);
+  const snap = snapshot({ repo, releases, traffic, site });
   mkdirSync(outDir, { recursive: true });
   const file = join(outDir, `${snap.date}.json`);
   writeFileSync(file, `${JSON.stringify(snap, null, 2)}\n`);
   console.log(
-    `Wrote ${file}: ${snap.repo.stars} stars, ${snap.releases.length} releases, traffic ${traffic ? "read" : "left out"}.`,
+    `Wrote ${file}: ${snap.repo.stars} stars, ${snap.releases.length} releases, traffic ${traffic ? "read" : "left out"}, site visits ${site ? "read" : "left out"}.`,
   );
 }
 

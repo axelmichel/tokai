@@ -1,7 +1,9 @@
 import { For, Show } from "solid-js";
+import { t } from "../../lib/i18n";
 import { type Inline, type NoteItem, plain } from "../../lib/releaseNotes";
 import { githubReleaseUrl, openPage, siteNotesUrl } from "../../lib/updates";
 import type { Slide } from "../../lib/whatsNewTour";
+import { Branded } from "./Branded";
 import { Burst, Sigil } from "./fx";
 import RichText from "./RichText";
 
@@ -35,12 +37,10 @@ export function FeatureCard(props: { slide: Of<"feature">; catchUp: boolean }) {
     <>
       <div class="wn-card__head">
         <span class="wn-chip wn-chip--feature">
-          <SparkIcon /> New
+          <SparkIcon /> {t("whatsNew.new")}
         </span>
         <VersionTag version={props.slide.version} show={props.catchUp} />
-        <span class="wn-card__count">
-          {props.slide.n} of {props.slide.of}
-        </span>
+        <span class="wn-card__count">{t("whatsNew.count", { n: props.slide.n, total: props.slide.of })}</span>
       </div>
       <div class="wn-card__art">
         <Sigil
@@ -103,7 +103,7 @@ export function FixesCard(props: { slide: Of<"fixes">; catchUp: boolean }) {
     <>
       <div class="wn-card__head">
         <span class="wn-chip wn-chip--fix">
-          <WrenchIcon /> Fixed &amp; polished
+          <WrenchIcon /> {t("whatsNew.fixed")}
         </span>
         <VersionTag version={props.slide.version} show={props.catchUp} />
       </div>
@@ -114,7 +114,7 @@ export function FixesCard(props: { slide: Of<"fixes">; catchUp: boolean }) {
           </ul>
         </Show>
         <Show when={props.slide.docs.length}>
-          <h3 class="wn-sub">Docs</h3>
+          <h3 class="wn-sub">{t("whatsNew.docs")}</h3>
           <ul class="wn-fixes">
             <For each={props.slide.docs}>
               {(item, i) => <FixRow item={item} i={i() + props.slide.fixes.length} icon="doc" />}
@@ -135,18 +135,15 @@ export function MissingCard(props: { slide: Of<"missing"> }) {
         <Sigil seed={`notes ${names()}`} label="…" />
       </div>
       <h2 class="wn-card__title">
-        <Words text={`The notes for ${names()} are on their way`} />
+        <Words text={t("whatsNew.missing", { versions: names() })} />
       </h2>
-      <p class="wn-card__lede">
-        They are written right after a release goes out, so they may not be here yet, or Tokai could not reach GitHub.
-        Every release is listed on the site.
-      </p>
+      <p class="wn-card__lede">{t("whatsNew.missing.sub")}</p>
       <div class="wn-missing__actions">
         <button type="button" class="wn-btn" onClick={() => openPage(siteNotesUrl(newest()))}>
-          What's new on the site <ArrowOut />
+          {t("whatsNew.onSite")} <ArrowOut />
         </button>
         <button type="button" class="wn-link" onClick={() => openPage(githubReleaseUrl(newest()))}>
-          The release on GitHub <ArrowOut />
+          {t("whatsNew.onGitHub")} <ArrowOut />
         </button>
       </div>
     </div>
@@ -166,7 +163,7 @@ function Person(props: { handle: string; i: number }) {
         "--a": `var(--series-${tones[h % 5]})`,
         "--b": `var(--series-${tones[(h + 2) % 5]})`,
       }}
-      title={`@${props.handle} on GitHub`}
+      title={t("whatsNew.person", { handle: props.handle })}
       onClick={() => openPage(`https://github.com/${props.handle}`)}
     >
       <span class="wn-person__avatar" aria-hidden="true">
@@ -190,13 +187,13 @@ export function FinaleCard(props: { slide: Of<"finale">; to: string }) {
         <Burst count={26} delay={700} spread={92} />
       </div>
       <h2 class="wn-card__title wn-finale__title">
-        <Words text="You're all set" />
+        <Words text={t("whatsNew.allSet")} />
       </h2>
       <p class="wn-card__lede">
-        <span class="wn-wordmark">tokai</span> {props.to} is running.
+        <Branded text="whatsNew.running" version={props.to} />
       </p>
       <Show when={props.slide.contributors.length}>
-        <p class="wn-kicker">Made with help from</p>
+        <p class="wn-kicker">{t("whatsNew.helpFrom")}</p>
         <div class="wn-people">
           <For each={props.slide.contributors}>{(handle, i) => <Person handle={handle} i={i()} />}</For>
         </div>
@@ -209,7 +206,7 @@ export function FinaleCard(props: { slide: Of<"finale">; to: string }) {
         </Show>
       </Show>
       <button type="button" class="wn-link" onClick={() => openPage(githubReleaseUrl(props.to))}>
-        Full release notes on GitHub <ArrowOut />
+        {t("whatsNew.fullNotes")} <ArrowOut />
       </button>
     </div>
   );

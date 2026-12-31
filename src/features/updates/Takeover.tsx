@@ -1,4 +1,5 @@
 import { type JSX, Match, Show, Switch } from "solid-js";
+import { t } from "../../lib/i18n";
 import { createPanelFit } from "../../lib/panelFit";
 import { closeTakeover, type Takeover, takeover } from "../../lib/takeover";
 import WhatsNew from "../whatsnew/WhatsNew";
@@ -46,7 +47,7 @@ export function TakeoverDialog() {
             class="panel takeover"
             role="dialog"
             aria-modal="true"
-            aria-label={current.kind === "update" ? "Update Tokai" : "What's new in Tokai"}
+            aria-label={current.kind === "update" ? t("update.title") : t("whatsNew.title", { app: "Tokai" })}
           >
             <View takeover={current} />
           </div>

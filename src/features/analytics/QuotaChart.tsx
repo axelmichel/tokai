@@ -1,5 +1,8 @@
 import { createMemo, For, Show } from "solid-js";
 import { projectAverage, projectWeekly, type Weekly, weeklyCurve } from "../../lib/burn";
+import { andList, labelText, t } from "../../lib/i18n";
+import { dateLocale } from "../../lib/language";
+import { cardTitle } from "../../lib/layout";
 import type { HourBucket } from "../../lib/types";
 import {
   bySchedule,
@@ -105,20 +108,26 @@ function QuotaLine(props: {
 }
 
 function LegendRow(props: { line: Line; color: string; sharedWith: string[] }) {
+  const percent = () => props.line.weekly.limit.usedPercent;
   return (
     <li>
       <span class="quota__swatch" style={{ background: props.color }} />
       <span>
-        <strong>{limitName(props.line.weekly)}</strong> {props.line.weekly.limit.usedPercent}% ·{" "}
-        {props.line.runsOutAt ? `runs out ${when(props.line.runsOutAt)}` : `resets ${when(props.line.weekly.end)}`}
+        <strong>{limitName(props.line.weekly)}</strong>{" "}
+        {props.line.runsOutAt
+          ? t("quota.runsOut", { percent: percent(), when: when(props.line.runsOutAt) })
+          : t("quota.resets", { percent: percent(), when: when(props.line.weekly.end) })}
         <Show when={props.line.weekly.meterOnly}>
-          <span class="quota__note"> · estimated from the meter</span>
+          <span class="quota__note"> · {t("quota.fromMeter")}</span>
         </Show>
         <Show when={!props.line.curve && !props.line.weekly.meterOnly}>
-          <span class="quota__note"> · no measured tokens this week</span>
+          <span class="quota__note"> · {t("quota.noTokens")}</span>
         </Show>
         <Show when={props.sharedWith.length}>
-          <span class="quota__note quota__note--shared"> · same line as {props.sharedWith.join(" and ")}</span>
+          <span class="quota__note quota__note--shared">
+            {" "}
+            · {t("quota.sameLine", { limits: andList(props.sharedWith) })}
+          </span>
         </Show>
       </span>
     </li>
@@ -160,11 +169,8 @@ function QuotaHead(props: { split?: boolean }) {
   return (
     <div class="live__head">
       <div>
-        <h2 class="card__title">Quota</h2>
-        <p class="live__sub">
-          {props.split ? "Each reset schedule on its own calendar" : "Each limit on one calendar"} and one 0–100% scale
-          · estimated
-        </p>
+        <h2 class="card__title">{cardTitle("weekly-quota")}</h2>
+        <p class="live__sub">{t(props.split ? "quota.subSplit" : "quota.sub")}</p>
       </div>
     </div>
   );
@@ -175,20 +181,20 @@ function QuotaKeys(props: { weeklies: Weekly[]; curve: boolean }) {
   return (
     <p class="quota__keys" aria-hidden="true">
       <span>
-        <i class="quota__key quota__key--even" /> even pace
+        <i class="quota__key quota__key--even" /> {t("quota.even")}
       </span>
       <Show when={props.curve}>
         <span>
-          <i class="quota__key quota__key--curve" /> estimated used
+          <i class="quota__key quota__key--curve" /> {t("quota.used")}
         </span>
       </Show>
       <span>
         <i class="quota__key quota__key--projection" />{" "}
         {props.weeklies.every((w) => w.meterOnly)
-          ? "projection at the average so far"
+          ? t("quota.byAverage")
           : props.weeklies.some((w) => w.meterOnly)
-            ? "projection at the last 24 h (the average so far for meter-only limits)"
-            : "projection at the last 24 h"}
+            ? t("quota.byBoth")
+            : t("quota.byDay")}
       </span>
     </p>
   );
@@ -227,7 +233,7 @@ function WeeklyQuota(props: QuotaProps & { part?: { title: string; all: Weekly[]
       [i].filter((j) => j !== i)
       .map((j) => {
         const [mine, other] = [lines()[i].weekly, lines()[j].weekly];
-        return mine.source === other.source ? other.limit.label : limitName(other);
+        return mine.source === other.source ? labelText(other.limit.label) : limitName(other);
       });
   const span = createMemo(() => ({
     from: Math.min(...props.weeklies.map((w) => w.start)),
@@ -249,21 +255,16 @@ function WeeklyQuota(props: QuotaProps & { part?: { title: string; all: Weekly[]
   const labelEvery = () => Math.ceil(days().length / MAX_DAY_LABELS);
   /** "Now" is centered on its line, but kept inside the chart when the line is near an edge. */
   const nowAnchor = () => (x(props.now) > C.w - C.r - 14 ? "end" : x(props.now) < C.l + 14 ? "start" : "middle");
-  const dayLabel = (t: number) =>
-    new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
+  const dayLabel = (day: number) =>
+    new Date(day * 1000).toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric" });
 
   return (
     <>
       <Show when={props.part} fallback={<QuotaHead />}>
         {(part) => <h3 class="quota__part-title">{part().title}</h3>}
       </Show>
-      <Show when={props.weeklies.length} fallback={<p class="chart-empty">No limits with a reset window to draw.</p>}>
-        <svg
-          class="quota"
-          viewBox={`0 0 ${C.w} ${C.h}`}
-          role="img"
-          aria-label="Estimated quota used per limit, with the pace that would last to the reset and a projection"
-        >
+      <Show when={props.weeklies.length} fallback={<p class="chart-empty">{t("quota.none")}</p>}>
+        <svg class="quota" viewBox={`0 0 ${C.w} ${C.h}`} role="img" aria-label={t("quota.chart")}>
           <For each={[0, 25, 50, 75, 100]}>
             {(g) => (
               <>
@@ -275,12 +276,12 @@ function WeeklyQuota(props: QuotaProps & { part?: { title: string; all: Weekly[]
             )}
           </For>
           <For each={days()}>
-            {(t, i) => (
+            {(day, i) => (
               <>
-                <line class="quota__day" x1={x(t)} x2={x(t)} y1={C.t} y2={C.h - C.b} />
+                <line class="quota__day" x1={x(day)} x2={x(day)} y1={C.t} y2={C.h - C.b} />
                 <Show when={i() % labelEvery() === 0}>
-                  <text class="quota__tick" x={x(t)} y={C.h - 9} text-anchor="middle">
-                    {dayLabel(t)}
+                  <text class="quota__tick" x={x(day)} y={C.h - 9} text-anchor="middle">
+                    {dayLabel(day)}
                   </text>
                 </Show>
               </>
@@ -288,7 +289,7 @@ function WeeklyQuota(props: QuotaProps & { part?: { title: string; all: Weekly[]
           </For>
           <line class="quota__now" x1={x(props.now)} x2={x(props.now)} y1={C.t} y2={C.h - C.b} />
           <text class="quota__now-label" x={x(props.now)} y={C.t - 7} text-anchor={nowAnchor()}>
-            Now
+            {t("quota.now")}
           </text>
           <For each={lines()}>
             {(line, i) => (
@@ -310,7 +311,7 @@ function WeeklyQuota(props: QuotaProps & { part?: { title: string; all: Weekly[]
           </For>
         </ul>
         <Show when={props.offChart.length}>
-          <p class="quota__off">Longer windows are drawn on the tool's own view · {offChartText(props.offChart)}</p>
+          <p class="quota__off">{t("quota.offChart", { limits: offChartText(props.offChart) })}</p>
         </Show>
         <Show when={!props.part}>
           <QuotaKeys weeklies={props.weeklies} curve={lines().some((l) => l.curve)} />

@@ -3,10 +3,9 @@
 //! Transcripts are gigabytes, so nothing here reads a whole file. Per file:
 //! one probe of the last 64 KB finds the last event time (files not touched
 //! in the last half hour stop there), then a 512 KB head read gives the
-//! project and a short title, and a 4 MB tail read gives the model, the
-//! tokens of the last hour and the size of the last turn's context. The whole
-//! pass stops at a deadline and returns what it has. Message text is read
-//! only to cut a title of at most 80 characters; nothing else leaves here.
+//! project and a short title, and a tail read (4 MB, or back an hour) gives the
+//! model, the tokens of the last hour and the last turn's context. The whole
+//! pass stops at a deadline and returns what it has. Message text is read only to cut a title of at most 80 characters; nothing else leaves here.
 //!
 //! A new source adds one row to `SOURCES`. Transcript sources (Claude, Codex)
 //! give a lister for candidate files and a reader for one file; `from_files`
@@ -14,25 +13,24 @@
 //! that opens the SQLite read-only (`sqlite.rs`) and reads only the sessions
 //! or conversations whose last event falls in the window.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use super::tail::{has, last_event, lines, read_tail, read_window, TAIL_BYTES};
-use super::{agents, agy, claude, codex, leaks, opencode, recent_jsonl};
+use super::session_codex::{codex_files, codex_session};
+use super::speed::{self, ClaudeClock, Speed};
+use super::spent::{last_subagent_event, Spent};
+use super::tail::{has, last_event, lines, read_back_to, read_window, recent_part};
+use super::{agents, agy, claude, leaks, opencode};
 use crate::providers::timefmt::{now_unix_ms, parse_iso_to_unix};
 
 /// A session is active when its last event is this recent.
 pub(super) const ACTIVE_SECS: i64 = 30 * 60;
 pub(super) const HOUR_SECS: i64 = 3600;
-const HEAD_BYTES: u64 = 512 << 10;
+pub(super) const HEAD_BYTES: u64 = 512 << 10;
 /// Lines longer than this are skipped unparsed (huge tool results, images).
 pub(super) const MAX_LINE: usize = 1 << 20;
-/// Codex `token_count` and `turn_context` lines are small; a larger match is something else.
-const MAX_CODEX_EVENT_LINE: usize = 64 << 10;
 pub(super) const MAX_SESSIONS: usize = 24;
 const DEADLINE: Duration = Duration::from_secs(5);
 const TITLE_CHARS: usize = 80;
@@ -54,10 +52,12 @@ pub(crate) struct ActiveSession {
     pub started_at: i64,
     /// Last event, unix seconds.
     pub last_at: i64,
-    /// Input, output and cache writes of the last hour (the tail read may cut a busy hour short).
+    /// Input, output and cache writes of the last hour, Claude subagents' too (`spent.rs`).
     pub hour_tokens: u64,
     /// Input and cache tokens of the last turn: how full the context is.
     pub context_tokens: u64,
+    #[serde(flatten)]
+    pub speed: Speed,
     #[serde(flatten)]
     pub leaks: leaks::Leaks,
     #[serde(flatten)]
@@ -128,7 +128,9 @@ fn from_files(
         if Instant::now() > deadline {
             return (sessions, true);
         }
-        let last = last_event(&path).unwrap_or(0);
+        // A Claude session waiting on its subagents is at work, not idle.
+        let last = last_event(&path).max(last_subagent_event(&path, now - ACTIVE_SECS));
+        let last = last.unwrap_or(0);
         if last >= now - ACTIVE_SECS {
             live.push((last, path));
         }
@@ -253,33 +255,43 @@ fn first_prompt_text(content: Content) -> Option<String> {
 
 fn claude_session(path: &Path, now: i64, last_at: i64) -> Option<ActiveSession> {
     let (head, _) = read_window(path, 0, HEAD_BYTES).ok()?;
-    let (tail, tail_start) = read_tail(path, TAIL_BYTES).ok()?;
+    let (tail, tail_start) = read_back_to(path, now - HOUR_SECS).ok()?;
     let mut meta = Meta::default();
     meta.add(&head, false);
     meta.add(&tail, tail_start > 0);
 
-    let hour_start = now - HOUR_SECS;
-    let mut seen = HashSet::new();
-    let mut hour_tokens = 0;
+    let mut spent = Spent::new(now);
+    let (mut clock, mut turns) = (ClaudeClock::default(), Vec::new());
     // (time, model, context) of the newest reply.
     let mut newest: Option<(i64, String, u64)> = None;
     for raw in lines(&tail, tail_start > 0) {
+        if has(raw, b"\"type\":\"user\"") {
+            let tool_result = has(raw, b"\"tool_result\"");
+            let closed = speed::claude_user_ms(raw).and_then(|ms| clock.user(ms, tool_result));
+            turns.extend(closed.map(|(_, turn)| turn));
+            continue;
+        }
         if raw.len() > MAX_LINE || !has(raw, b"\"usage\"") {
             continue;
         }
         let Some((hash, at, model, t)) = claude::parse(raw, 0) else {
             continue;
         };
-        if hash.is_some_and(|h| !seen.insert(h)) {
-            continue;
+        // Every line of a reply moves its end; its tokens count once.
+        if let Some(ms) = speed::claude_line_ms(raw) {
+            let closed = clock.reply(hash, at, &model, t.output, ms);
+            turns.extend(closed.map(|(_, turn)| turn));
         }
-        if at >= hour_start {
-            hour_tokens += t.input + t.output + t.cache_write;
+        if !spent.add(hash, at, &t) {
+            continue;
         }
         if newest.as_ref().is_none_or(|n| at >= n.0) {
             newest = Some((at, model, t.input + t.cache_read + t.cache_write));
         }
     }
+    turns.extend(clock.finish().map(|(_, turn)| turn));
+    spent.add_subagents(path);
+    let (recent, cut) = recent_part(&tail, tail_start);
     let (_, model, context_tokens) = newest.unwrap_or((0, String::new(), 0));
     Some(ActiveSession {
         source: "claude".into(),
@@ -295,90 +307,17 @@ fn claude_session(path: &Path, now: i64, last_at: i64) -> Option<ActiveSession> 
         model,
         started_at: meta.started.unwrap_or(last_at),
         last_at,
-        hour_tokens,
+        hour_tokens: spent.hour,
         context_tokens,
-        leaks: leaks::claude(&tail, tail_start > 0),
+        speed: Speed::of(&turns, spent.burn),
+        leaks: leaks::claude(recent, cut),
         agents: agents::claude(path),
-    })
-}
-
-// --- Codex ---------------------------------------------------------------
-
-fn codex_files(since: i64) -> Vec<PathBuf> {
-    codex::sessions_dir()
-        .map(|dir| recent_jsonl(&dir, since))
-        .unwrap_or_default()
-}
-
-/// Tokens the tail grew by since `hour_start`, the last context size, and the
-/// running state (its model).
-fn codex_tail(tail: &[u8], tail_start: u64, hour_start: i64) -> (codex::FileState, u64, u64) {
-    let mut state = codex::FileState::default();
-    // Mid-file, the first running total only sets the baseline.
-    let mut primed = tail_start == 0;
-    let mut hour_tokens = 0;
-    let mut context_tokens = 0;
-    for raw in lines(tail, tail_start > 0) {
-        if raw.len() > MAX_CODEX_EVENT_LINE
-            || !(has(raw, b"token_count") || has(raw, b"\"turn_context\""))
-        {
-            continue;
-        }
-        let Ok(line) = serde_json::from_slice::<Value>(raw) else {
-            continue;
-        };
-        let counts = line.pointer("/payload/type").and_then(Value::as_str) == Some("token_count")
-            && line.pointer("/payload/info/total_token_usage").is_some();
-        let baseline_only = counts && !primed && state.last.is_none();
-        let step = codex::step(&line, &mut state);
-        if counts {
-            primed = true;
-            if let Some(n) = line
-                .pointer("/payload/info/last_token_usage/input_tokens")
-                .and_then(Value::as_u64)
-            {
-                context_tokens = n;
-            }
-        }
-        if let Some((at, _, t)) = step.filter(|_| !baseline_only) {
-            if at >= hour_start {
-                hour_tokens += t.input + t.output + t.cache_write;
-            }
-        }
-    }
-    (state, hour_tokens, context_tokens)
-}
-
-fn codex_session(path: &Path, now: i64, last_at: i64) -> Option<ActiveSession> {
-    let (head, _) = read_window(path, 0, HEAD_BYTES).ok()?;
-    let (tail, tail_start) = read_tail(path, TAIL_BYTES).ok()?;
-    let meta = codex::head(&head);
-    let (state, hour_tokens, context_tokens) = codex_tail(&tail, tail_start, now - HOUR_SECS);
-    let id = meta.id.unwrap_or_else(|| file_stem(path));
-    Some(ActiveSession {
-        source: "codex".into(),
-        account: String::new(),
-        title: codex::thread_name(&id)
-            .or(meta.prompt)
-            .unwrap_or_else(|| "Untitled session".into()),
-        id,
-        project: project_name(meta.cwd.as_deref()),
-        model: state.model.or(meta.model).unwrap_or_default(),
-        started_at: meta.started.unwrap_or(last_at),
-        last_at,
-        hour_tokens,
-        context_tokens,
-        leaks: leaks::codex(&tail, tail_start > 0),
-        agents: agents::Agents {
-            parent_id: agents::codex_parent(&head),
-            ..Default::default()
-        },
     })
 }
 
 // --- Shared helpers ------------------------------------------------------
 
-fn file_stem(path: &Path) -> String {
+pub(super) fn file_stem(path: &Path) -> String {
     path.file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -496,6 +435,58 @@ mod tests {
     }
 
     #[test]
+    fn claude_session_reports_its_last_turn_speed_and_burn() {
+        let dir = temp_dir("claude-speed");
+        let path = dir.join("speed.jsonl");
+        let now = 1_800_000_000;
+        // ms after now - 120 s.
+        let at = |ms: i64| {
+            let t = (now - 120) * 1000 + ms;
+            format!("{}.{:03}Z", iso(t / 1000).trim_end_matches('Z'), t % 1000)
+        };
+        let user = |ms: i64, tool: bool| {
+            let content = if tool {
+                r#"[{"type":"tool_result","content":"ok"}]"#
+            } else {
+                r#""go""#
+            };
+            format!(
+                r#"{{"type":"user","timestamp":"{}","message":{{"role":"user","content":{content}}}}}"#,
+                at(ms)
+            )
+        };
+        let reply = |ms: i64, id: &str, out: u64| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"{}","requestId":"r-{id}","message":{{"id":"{id}","model":"claude-opus-5-5","usage":{{"input_tokens":100,"output_tokens":{out},"cache_creation_input_tokens":0}}}}}}"#,
+                at(ms)
+            )
+        };
+        let lines = [
+            user(0, false),
+            reply(20_000, "a", 1_500),
+            reply(30_000, "a", 1_500),
+            user(40_000, true),
+            // A 12-token acknowledgement: counted, never timed.
+            reply(40_050, "b", 12),
+            user(41_000, true),
+            reply(51_000, "c", 1_000),
+        ];
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let s = claude_session(&path, now, now - 60).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        // The newest reply is still open: shown as far as it is written.
+        assert_eq!(s.speed.last_turn_tok_s, Some(100.0), "1,000 tokens in 10 s");
+        assert_eq!(
+            (s.speed.last_turn_output, s.speed.last_turn_ms),
+            (Some(1_000), Some(10_000))
+        );
+        // 2,500 tokens over 40 s, the acknowledgement left out.
+        assert_eq!(s.speed.recent_tok_s, Some(62.5));
+        // (100 + 1,500) + (100 + 12) + (100 + 1,000) in 5 minutes.
+        assert_eq!(s.speed.burn_per_min, Some(2_812 / 5));
+    }
+
+    #[test]
     fn claude_title_prefers_the_session_name() {
         let dir = temp_dir("title");
         let path = dir.join("t.jsonl");
@@ -521,14 +512,14 @@ mod tests {
     }
 
     #[test]
-    fn a_huge_file_is_read_from_the_tail_only() {
+    fn a_busy_hour_past_the_usual_tail_still_counts() {
         let dir = temp_dir("big");
         let path = dir.join("big.jsonl");
         let now = 1_800_000_000;
-        // 6 MB of one-line filler (a cut line at the tail window start), with the
-        // only in-window replies at the end. The early reply must not be read.
-        let mut body = claude_reply(now - 300, "early", 1_000_000, 0, 0, 0);
-        body.push('\n');
+        // 6 MB of one-line filler (a cut line at the tail window start) between two
+        // replies of the last hour. The 4 MB tail alone missed the first one (#136).
+        let mut body = claude_reply(now - 7_200, "old", 50_000_000, 0, 0, 0) + "\n";
+        body += &(claude_reply(now - 300, "early", 1_000_000, 0, 0, 0) + "\n");
         let filler = format!(
             "{{\"type\":\"attachment\",\"pad\":\"{}\"}}\n",
             "p".repeat(50_000)
@@ -541,14 +532,8 @@ mod tests {
         fs::write(&path, body).unwrap();
 
         let s = claude_session(&path, now, now - 30).unwrap();
-        assert_eq!(
-            s.hour_tokens, 10,
-            "the reply before the tail window is not read"
-        );
+        assert_eq!(s.hour_tokens, 1_000_010, "the hour, and nothing before it");
         assert_eq!(s.context_tokens, 107);
-        let (tail, start) = read_tail(&path, TAIL_BYTES).unwrap();
-        assert_eq!(tail.len() as u64, TAIL_BYTES);
-        assert!(start > 0);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -1,0 +1,24 @@
+/* Tokai's own hover tip (issue 165): placed by HoverTip.tsx, above the hovered row. */
+.hover-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 6px 9px;
+  border: 1px solid var(--tokai-border-soft);
+  border-radius: 8px;
+  background: var(--tokai-bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: var(--tokai-fg);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.hover-tip.is-shown {
+  visibility: visible;
+}

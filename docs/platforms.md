@@ -4,34 +4,39 @@ Tokai does not sign in to anything itself. It reads the sign-in each tool alread
 
 | | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| **Claude Code** | `~/.claude/.credentials.json` | Keychain item `Claude Code-credentials` (asks once) | `%USERPROFILE%\.claude\.credentials.json` |
+| **Claude Code** | `~/.claude/.credentials.json` (else `~/.config/claude`) | Keychain item `Claude Code-credentials` (asks once) | `%USERPROFILE%\.claude\.credentials.json` |
 | Claude Code, another config folder | `<folder>/.credentials.json` | Keychain item `Claude Code-credentials-<key>` (asks once) | `<folder>\.credentials.json` |
+| Claude app (desktop) | `~/.config/Claude/config.json` (community builds), encrypted, key from the Secret Service | `~/Library/Application Support/Claude/config.json`, encrypted, key from Keychain `Claude Safe Storage` (asks once) | `%LOCALAPPDATA%\Claude-Data\claude_*\config.json` (Microsoft Store build) or `%APPDATA%\Claude\config.json`, encrypted, key from `Local State` (DPAPI) |
 | Claude plan / API hints | `~/.claude.json` (another folder: `<folder>/.claude.json`) | same | `%USERPROFILE%\.claude.json` |
 | **Codex** | `~/.codex/auth.json` | `~/.codex/auth.json` | `%USERPROFILE%\.codex\auth.json` |
 | Codex in keyring mode | Secret Service `Codex Auth` | Keychain `Codex Auth` (asks once) | Credential Manager `Codex Auth` |
+| Codex inside WSL | none | none | `\\wsl$\<distro>\home\<user>\.codex\auth.json`, running distros only, when Windows has no Codex sign-in (no `auth.json`, no Credential Manager entry) |
 | Codex fallback | `~/.codex/sessions/**/rollout-*.jsonl` | same | same |
-| **Cursor** | `~/.config/Cursor/User/globalStorage/state.vscdb` | `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` | `%APPDATA%\Cursor\User\globalStorage\state.vscdb` |
+| **Cursor** (IDE) | `~/.config/Cursor/User/globalStorage/state.vscdb` | `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` | `%APPDATA%\Cursor\User\globalStorage\state.vscdb` |
+| Cursor CLI (`agent`) | `~/.config/cursor/auth.json` (`XDG_CONFIG_HOME`), its tokens there or in Secret Service `cursor-credentials` / `cursor-user` | Keychain `cursor-access-token` / `cursor-user` (asks once), or `~/.cursor/auth.json` | `%APPDATA%\Cursor\auth.json`, its tokens there or in `auth.dpapi` beside it (DPAPI) |
+| Cursor CLI on the Grok host | `~/.grok/auth.json` (`cursor::session`) | same | `%USERPROFILE%\.grok\auth.json` |
 | **OpenCode** (Go meters) | `~/.local/share/opencode/auth.json` (`opencode-go` key), or `OPENCODE_API_KEY` | same | `%USERPROFILE%\.local\share\opencode\auth.json` |
-| **Antigravity** (agy meters) | none: runs `agy -p /usage` (agy's own sign-in; `agy` on `PATH`, else `~/.local/bin/agy`) | same | same |
+| **Antigravity** (agy meters) | none: runs `agy -p /usage` (agy's own sign-in; `agy` on `PATH`, else `~/.local/bin/agy`) | same, plus `/opt/homebrew/bin/agy`, `/usr/local/bin/agy` | same; else `%LOCALAPPDATA%\agy\bin\agy.exe`, where its installer puts it (not on `PATH`) |
 | Claude Code token history | `~/.claude/projects/**/*.jsonl` (also `~/.config/claude/projects`), and `<folder>/projects` of every other config folder | same | `%USERPROFILE%\.claude\projects` |
 | Codex token history | `~/.codex/sessions/**/*.jsonl` | same | `%USERPROFILE%\.codex\sessions` |
 | Cursor token history | usage events from cursor.com (signed-in session) | same | same |
-| OpenCode token history | `~/.local/share/opencode/opencode.db` (SQLite, read-only) | same | `%USERPROFILE%\.local\share\opencode\opencode.db` |
-| Antigravity token history | `~/.gemini/antigravity-cli/conversations/*.db` (SQLite, read-only) | same | `%USERPROFILE%\.gemini\antigravity-cli\conversations` |
+| OpenCode token history | `~/.local/share/opencode/opencode.db` (SQLite, read-only; OpenCode 1's tables and OpenCode 2's) | same | `%USERPROFILE%\.local\share\opencode\opencode.db` |
+| Antigravity token history | `~/.gemini/antigravity-cli/conversations/*.db` (SQLite, read-only), also `antigravity-acp` and `antigravity-ide` | same | `%USERPROFILE%\.gemini\antigravity-cli\conversations` (and the same two) |
 | Claude Code settings (Checkup reads, Auto Fix writes) | `~/.claude/settings.json` (else `~/.config/claude/settings.json`), and `<folder>/settings.json` of every other config folder | same | `%USERPROFILE%\.claude\settings.json` |
 | Claude Code memory indexes (Checkup) | `~/.claude/projects/*/memory/MEMORY.md`, and the same under every other config folder | same | `%USERPROFILE%\.claude\projects\*\memory\MEMORY.md` |
 | Codex settings (Checkup reads, Auto Fix writes) | `~/.codex/config.toml` | same | `%USERPROFILE%\.codex\config.toml` |
 | Omarchy theme (Settings → Theme → Omarchy) | `~/.local/state/omarchy/current/theme/colors.toml` and `current/theme.name` (watched, read-only) | none | none |
 | Tokai's own cache | `~/.cache/tokai` | `~/Library/Caches/tokai` | `%LOCALAPPDATA%\tokai` |
+| Tokai's settings, daily totals (`daily-totals.json`) and past limit resets (`limit-resets.json`) | `~/.config/tokai` | `~/Library/Application Support/tokai` | `%APPDATA%\tokai` |
 
-**Several Claude accounts.** Each Claude Code config folder is one account: `~/.claude`, the folder `CLAUDE_CONFIG_DIR` names when Tokai starts, every `~/.claude-*` folder that holds a `.claude.json` or `projects`, and the folders added under Settings → Claude Code accounts (kept in `claude-accounts.json` in Tokai's config folder). `<key>` is the first 8 hex digits of the SHA-256 of the folder path, the suffix Claude Code itself gives the Keychain item. Two folders signed in to the same account show as one entry. See [claude-accounts.md](claude-accounts.md#several-claude-accounts).
+**Several Claude accounts.** Each Claude Code config folder is one account: `~/.claude`, the folder `CLAUDE_CONFIG_DIR` names when Tokai starts, every `~/.claude-*` folder that holds a `.claude.json` or `projects`, and the folders added under Settings → Claude Code accounts (kept in `claude-accounts.json` in Tokai's config folder). `<key>` is the first 8 hex digits of the SHA-256 of the folder path, the suffix Claude Code itself gives the Keychain item. Two folders signed in to the same account show as one entry. Only the default folder falls back to the Claude desktop app's sign-in. See [claude-accounts.md](claude-accounts.md#several-claude-accounts).
 
-`CODEX_HOME` overrides the Codex folder on every OS. On Omarchy, when another Codex account is active, Tokai reads Codex's sign-in from that account's folder (`~/.local/state/omarchy/agents/accounts/codex/<id>/auth.json`; see [codex-accounts.md](codex-accounts.md)). `OPENCODE_DATA_DIR` overrides OpenCode's data folder (else `XDG_DATA_HOME/opencode`), and `AGY_HOME` overrides `~/.gemini/antigravity-cli`.
+`CODEX_HOME` overrides the Codex folder on every OS. On Omarchy, when another Codex account is active, Tokai reads Codex's sign-in from that account's folder (`~/.local/state/omarchy/agents/accounts/codex/<id>/auth.json`; see [codex-accounts.md](codex-accounts.md)). `OPENCODE_DATA_DIR` overrides OpenCode's data folder (else `XDG_DATA_HOME/opencode`), and `AGY_HOME` overrides `~/.gemini/antigravity-cli`, and `GROK_HOME` overrides `~/.grok`.
 
 ## What a user has to do
 
 - **Linux, Windows:** nothing. Sign in to the tools you use; Tokai picks them up on the next refresh.
-- **macOS:** the same, plus one prompt the first time Tokai reads a Keychain item (Claude Code always; Codex only in keyring mode). Choose **Always Allow** so it does not ask on every refresh.
+- **macOS:** the same, plus one prompt the first time Tokai reads a Keychain item (Claude Code always; the Claude app's `Claude Safe Storage` only when Claude Code has no working sign-in; Codex only in keyring mode; Cursor when its sign-in is encrypted, and the Cursor CLI when no other Cursor sign-in works). Choose **Always Allow** so it does not ask on every refresh.
 
 ## Rules
 
@@ -41,9 +46,13 @@ Tokai does not sign in to anything itself. It reads the sign-in each tool alread
 - **Cursor's encrypted sign-in.** Newer Cursor builds store the token encrypted (`cursor-safe-storage:v1:…` in `state.vscdb`); Tokai decrypts it in memory and writes nothing back.
   - **Windows:** with the key in `%APPDATA%\Cursor\Local State`, which Windows unprotects only for the signed-in user (DPAPI).
   - **Linux** (Cursor 3.34 and later): with Cursor's "Safe Storage" password from your keyring (GNOME Keyring, KWallet: the Secret Service entry `chrome_libsecret_os_crypt_password_v2` for `application` `cursor`). A locked keyring is skipped, never unlocked; Tokai says so. Without a keyring Cursor uses Chromium's fixed password, which Tokai also reads.
-  - **macOS:** not read yet; Tokai says so instead of reporting an expired sign-in.
-- **Cursor teams.** A member of more than one team sees the team Cursor has active (the one its team switcher last chose, read from `state.vscdb`, read-only); Tokai asks Cursor for that team's figures and names it in the Team row. Analytics' Cursor token history covers every team.
-- **Antigravity limits** need the `agy` command: Tokai runs `agy -p /usage` (45 s limit, at most once every 5 minutes). Without agy installed the tab shows its setup step; history still reads from the conversation files.
+  - **macOS:** with Cursor's "Safe Storage" password from the Keychain (`Cursor Safe Storage`, account `Cursor`; macOS asks once).
+- **Cursor without the IDE.** The Cursor CLI (`agent`, `cursor-agent`) keeps its own sign-in, and after Cursor switches it to the Grok host, so does Grok (`~/.grok/auth.json`). Tokai reads all three places. A working IDE sign-in always comes first, so with both the IDE and the CLI installed Tokai shows the IDE's account, even when the CLI is signed in to a different one. The CLI's and Grok's sign-ins are the fallback, freshest first: used when the IDE has no working token (uninstalled, signed out, expired) or Cursor refuses it, so an old IDE sign-in left on disk does not hide a CLI that works. The CLI's secret store (the Keychain on macOS) is read only when no file gave a working token. When every sign-in has expired, Tokai says what renews it: open Cursor, or run `agent`. The Windows PasswordVault (the CLI's opt-in `CURSOR_CLI_WINDOWS_CREDENTIAL_MANAGER=1`) is not read.
+- **Cursor teams.** A member of more than one team sees the team Cursor has active (the one its team switcher last chose, read from `state.vscdb`, read-only); Tokai asks Cursor for that team's figures and names it in the Team row. A CLI sign-in uses that team only when it is the same account as the IDE's. Analytics' Cursor token history covers every team.
+- **Claude without Claude Code.** The Claude desktop app keeps its own sign-in, not shared with Claude Code (`oauth:tokenCacheV2` in its `config.json`, encrypted with Electron's safeStorage like Cursor's). Claude Code's sign-in comes first while it works; the app's is the fallback, its entry with the `user:profile` scope (the usage endpoint refuses an inference-only token). Tokai never uses its refresh token. When it has expired the message says to open the Claude app.
+- **Codex in WSL** (Windows): Codex inside WSL keeps its own `~/.codex` there. When `CODEX_HOME` is unset and Windows has no Codex sign-in (neither `auth.json` nor a Credential Manager entry), Tokai lists running distros (`wsl.exe --list --running`, at most every 5 minutes) and reads the first one with a signed-in Codex. It never starts a distro: opening `\\wsl$` would, so a stopped one is not looked at, and the setup step says to start WSL.
+- **Where Tokai looked.** Each read records the places it checked per tool and what it found (used, expired, signed out, not found, …). Analytics → Sources lists them under a tool that is not connected or needs attention, with **Report this problem**: a prefilled GitHub issue (message, places, Tokai's version and system; home folders replaced, nothing sent until you submit it).
+- **Antigravity limits** need the `agy` command: Tokai runs `agy -p /usage` (45 s limit, at most once every 5 minutes). Without agy installed the tab shows its setup step (the Antigravity app or IDE alone shares agy's sign-in but has no `/usage`, so the step says to install agy); history still reads from the conversation files.
 - A tool that is not installed or not signed in shows as **Not connected** with its setup step, never as an error.
 
 ## Verified

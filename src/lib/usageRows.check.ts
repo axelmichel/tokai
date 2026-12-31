@@ -4,7 +4,15 @@
  */
 
 import type { ProviderUsage, UsageSnapshot } from "./types.ts";
-import { expirePending, isSnapshot, keepLastFigures, noFiguresNote, sourceStatus, staleLabel } from "./usageRows.ts";
+import {
+  expirePending,
+  isSnapshot,
+  keepLastFigures,
+  noFiguresNote,
+  sourceStatus,
+  staleLabel,
+  unavailableNote,
+} from "./usageRows.ts";
 
 const failures: string[] = [];
 function assert(ok: unknown, msg: string) {
@@ -68,6 +76,39 @@ const fresh = keepLastFigures(
   snap([row("cursor", { limits: [{ label: "Monthly", usedPercent: 50, resetsIn: "9d" }] })]),
 );
 assert(fresh.providers[0].limits[0].usedPercent === 50, "F01: a fresh read did not replace the old one");
+
+// issue 145: a read that never reached the service keeps the figures, says so, and the next failure decides again.
+const noNet = "No connection to Cursor: api2.cursor.sh could not be reached.";
+const offline = keepLastFigures(
+  snap([cursor42]),
+  snap([row("cursor", { status: "error", note: noNet, offline: true, confidence: "unavailable" })]),
+).providers[0];
+assert(
+  offline.limits[0]?.usedPercent === 42 && offline.offline === true,
+  "issue 145: an offline read lost its figures or flag",
+);
+const expiredAfter = keepLastFigures(
+  snap([offline]),
+  snap([row("cursor", { status: "error", note: "Sign-in expired. Open Cursor." })]),
+).providers[0];
+assert(expiredAfter.offline !== true, "issue 145: an expired sign-in after an offline read still says offline");
+assert(
+  unavailableNote("Cursor", "error", noNet, true) === `${noNet} Tokai reads again when it is back.`,
+  "issue 145: the offline note is not plain",
+);
+assert(
+  unavailableNote("Cursor", "error", "", true) === "No connection to Cursor. Tokai reads again when it is back.",
+  "issue 145: an offline note with no reason is empty",
+);
+assert(
+  unavailableNote("Cursor", "error", "Cursor did not answer in time.", true) ===
+    "Cursor did not answer in time. Tokai reads again when it is back.",
+  "issue 156: a timeout's note is not plain",
+);
+assert(
+  unavailableNote("Cursor", "error", "HTTP 500").startsWith("Couldn't read Cursor usage."),
+  "issue 145: other failures lost their wording",
+);
 
 assert(staleLabel(1000, 1_100_000, true) === "not refreshed", "F01: kept figures from a failed read look live");
 assert(staleLabel(1000, 1_100_000) === null, "fresh figures got a stale label");

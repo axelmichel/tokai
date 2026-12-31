@@ -1,5 +1,5 @@
 import { onCleanup, onMount } from "solid-js";
-import { fitPanelHeight, notePanelVisit, setPanelShape } from "./windowMode";
+import { fitPanelHeight, notePanelVisit, resetPanelVisit, setPanelShape } from "./windowMode";
 
 /** Set on the page when the window cannot be cut to the panel's round corners. */
 const SQUARE = "tokai-square-panel";
@@ -73,10 +73,14 @@ export function createPanelFit(element: () => HTMLElement | undefined): () => vo
     const el = element();
     if (el) observer.observe(el);
     document.addEventListener("pointermove", notePanelVisit, { passive: true });
+    document.documentElement.addEventListener("pointerleave", resetPanelVisit);
+    window.addEventListener("blur", resetPanelVisit);
     onCleanup(() => {
       window.clearTimeout(timer);
       observer.disconnect();
       document.removeEventListener("pointermove", notePanelVisit);
+      document.documentElement.removeEventListener("pointerleave", resetPanelVisit);
+      window.removeEventListener("blur", resetPanelVisit);
       if (--mounted === 0) document.documentElement.classList.remove("tokai-panel-mode");
     });
   });

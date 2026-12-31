@@ -1,4 +1,5 @@
 import { createMemo, For, Show } from "solid-js";
+import { t } from "../../lib/i18n";
 import { OMARCHY_ID, omarchyThemeName } from "../../lib/omarchyPalette";
 import { omarchyRevision, omarchyTheme } from "../../lib/omarchyTheme";
 import { getThemeById, themes } from "../../lib/theme";
@@ -20,11 +21,11 @@ export default function ThemePicker(props: ThemePickerProps) {
     return omarchyTheme() ? [{ ...getThemeById(OMARCHY_ID), name: "Omarchy" }, ...themes] : themes;
   });
   const lightNote = () => props.value === OMARCHY_ID && omarchyTheme()?.light;
-  const followed = () => omarchyThemeName(omarchyTheme()?.name ?? "") || "your theme";
+  const followed = () => omarchyThemeName(omarchyTheme()?.name ?? "") || t("look.yourTheme");
 
   return (
     <>
-      <div class="theme-gallery" role="radiogroup" aria-label="Theme">
+      <div class="theme-gallery" role="radiogroup" aria-label={t("look.theme")}>
         <For each={tiles()}>
           {(theme) => (
             // biome-ignore lint/a11y/useSemanticElements: a button with role="radio" keeps the tile preview markup; aria-checked carries the state
@@ -33,7 +34,7 @@ export default function ThemePicker(props: ThemePickerProps) {
               role="radio"
               aria-checked={props.value === theme.id}
               class={`theme-tile${props.value === theme.id ? " is-selected" : ""}`}
-              title={theme.id === OMARCHY_ID ? `Follows your Omarchy theme: ${followed()}` : undefined}
+              title={theme.id === OMARCHY_ID ? t("look.omarchy", { theme: followed() }) : undefined}
               onClick={() => props.onChange(theme.id)}
             >
               <span class="theme-tile__preview" style={{ background: theme.bg }} aria-hidden="true">
@@ -65,7 +66,7 @@ export default function ThemePicker(props: ThemePickerProps) {
         </For>
       </div>
       <Show when={lightNote()}>
-        <p class="theme-note">Light themes aren't supported yet, so Tokai keeps its last dark look.</p>
+        <p class="theme-note">{t("look.light")}</p>
       </Show>
     </>
   );

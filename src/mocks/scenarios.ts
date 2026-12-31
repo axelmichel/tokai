@@ -4,8 +4,8 @@ import { mockUsage } from "./usage";
 
 /**
  * Browser-preview snapshots for account shapes this machine may not have.
- * Open the preview with `?mock=none`, `?mock=codex`, `?mock=error`, `?mock=usefirst`, `?mock=sidepool`,
- * or `?mock=accounts` (two Claude accounts).
+ * Open the preview with `?mock=none`, `?mock=codex`, `?mock=error`, `?mock=offline`, `?mock=usefirst`, `?mock=sidepool`,
+ * `?mock=leftover`, or `?mock=accounts` (two Claude accounts).
  * Never used inside the app.
  */
 
@@ -47,9 +47,14 @@ const codexPlus: ProviderUsage = {
 };
 
 const notSetUp = {
-  claude: stub("claude", "Claude Code", "not_set_up", "Install Claude Code, then run claude /login."),
+  claude: stub(
+    "claude",
+    "Claude Code",
+    "not_set_up",
+    "Install Claude Code (then run claude auth login) or the Claude app, and sign in.",
+  ),
   codex: stub("codex", "Codex", "not_set_up", "Install Codex, then run codex login."),
-  cursor: stub("cursor", "Cursor", "not_set_up", "Install Cursor and sign in."),
+  cursor: stub("cursor", "Cursor", "not_set_up", "Install Cursor or the Cursor CLI, then sign in."),
   opencode: stub(
     "opencode",
     "OpenCode",
@@ -134,6 +139,9 @@ export function scenario(name: string | null): UsageSnapshot | null {
       return withProviders(Object.values(notSetUp));
     case "codex":
       return withProviders([notSetUp.claude, codexPlus, notSetUp.cursor, notSetUp.opencode, notSetUp.agy]);
+    case "leftover":
+      // Issue #185: Claude Code left a folder behind, but no sign-in and no tokens (`sampleHistory` leaves them out).
+      return withProviders([notSetUp.claude, codexPlus, notSetUp.cursor, notSetUp.opencode, notSetUp.agy]);
     case "error":
       return {
         ...mockUsage,
@@ -144,6 +152,23 @@ export function scenario(name: string | null): UsageSnapshot | null {
           notSetUp.opencode,
           stub("agy", "Antigravity", "error", "agy /usage failed. Run agy once and sign in with Google."),
         ],
+      };
+    case "offline":
+      // issue 145: woken from hibernation before the network is back. Cursor keeps its figures from
+      // 15 hours ago and says there is no connection (no report link); the panel reads again soon.
+      return {
+        ...mockUsage,
+        providers: mockUsage.providers.map((p) =>
+          p.source === "cursor"
+            ? {
+                ...p,
+                status: "error" as const,
+                offline: true,
+                note: "No connection to Cursor: api2.cursor.sh could not be reached.",
+                fetchedAt: Math.floor(Date.now() / 1000) - 15 * 3600,
+              }
+            : p,
+        ),
       };
     default:
       return null;

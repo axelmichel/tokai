@@ -1,13 +1,17 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 import InfoTip from "../../components/InfoTip";
 import { ModelMark } from "../../components/icons";
+import ReportLink from "../../components/ReportLink";
 import { accountOf, claudeView, withAccount } from "../../lib/accounts";
 import { consoleKeyHint } from "../../lib/consoleKey";
 import { SOURCE_ORDER } from "../../lib/history";
-import type { ProviderUsage, SourceId, UsageHistory, UsageSnapshot } from "../../lib/types";
+import { english, labelText, placeText, readText, t, tAround, whyText } from "../../lib/i18n";
+import { TOOL_NAMES } from "../../lib/sessions";
+import { connectSteps, type ProviderSource } from "../../lib/setupSteps";
+import type { ProviderUsage, UsageHistory, UsageSnapshot } from "../../lib/types";
 import { sourceStatus } from "../../lib/usageRows";
+import SignInCommand from "./SignInCommand";
 
-type ProviderSource = Exclude<SourceId, "all">;
 type Os = "mac" | "windows" | "linux";
 
 function detectOs(): Os {
@@ -17,124 +21,88 @@ function detectOs(): Os {
   return "linux";
 }
 
-const NAMES: Record<ProviderSource, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
-  cursor: "Cursor",
-  opencode: "OpenCode",
-  agy: "Antigravity",
-};
+const NAMES: Record<ProviderSource, string> = TOOL_NAMES;
 
-/** What each tool is read from, per OS. Mirrors docs/platforms.md. */
-const SIGN_IN: Record<ProviderSource, Record<Os, string>> = {
-  claude: {
-    linux: "~/.claude/.credentials.json",
-    windows: "%USERPROFILE%\\.claude\\.credentials.json",
-    mac: "Keychain item “Claude Code-credentials”",
-  },
-  codex: {
-    linux: "~/.codex/auth.json (or the system keyring)",
-    windows: "%USERPROFILE%\\.codex\\auth.json (or Credential Manager)",
-    mac: "~/.codex/auth.json (or the Keychain)",
-  },
-  cursor: {
-    linux: "~/.config/Cursor/User/globalStorage/state.vscdb",
-    windows: "%APPDATA%\\Cursor\\User\\globalStorage\\state.vscdb",
-    mac: "~/Library/Application Support/Cursor/User/globalStorage/state.vscdb",
-  },
+const FOLDERS: Record<"home" | "projects" | "sessions" | "opencode" | "agy", Record<Os, string>> = {
+  home: { linux: "~", windows: "%USERPROFILE%", mac: "~" },
+  projects: { linux: "/.claude/projects", windows: "\\.claude\\projects", mac: "/.claude/projects" },
+  sessions: { linux: "/.codex/sessions", windows: "\\.codex\\sessions", mac: "/.codex/sessions" },
   opencode: {
-    linux: "~/.local/share/opencode/auth.json (the opencode-go key)",
-    windows: "%USERPROFILE%\\.local\\share\\opencode\\auth.json (the opencode-go key)",
-    mac: "~/.local/share/opencode/auth.json (the opencode-go key)",
+    linux: "/.local/share/opencode/",
+    windows: "\\.local\\share\\opencode\\",
+    mac: "/.local/share/opencode/",
   },
   agy: {
-    linux: "agy's own sign-in, used by agy itself (Tokai never sees it)",
-    windows: "agy's own sign-in, used by agy itself (Tokai never sees it)",
-    mac: "agy's own sign-in, used by agy itself (Tokai never sees it)",
+    linux: "/.gemini/antigravity-cli/conversations",
+    windows: "\\.gemini\\antigravity-cli\\conversations",
+    mac: "/.gemini/antigravity-cli/conversations",
   },
 };
+const folder = (name: keyof typeof FOLDERS, os: Os) => FOLDERS.home[os] + FOLDERS[name][os];
 
-const HISTORY_FROM: Record<ProviderSource, Record<Os, string>> = {
-  claude: {
-    linux: "Session transcripts in ~/.claude/projects",
-    windows: "Session transcripts in %USERPROFILE%\\.claude\\projects",
-    mac: "Session transcripts in ~/.claude/projects",
-  },
-  codex: {
-    linux: "Session logs in ~/.codex/sessions",
-    windows: "Session logs in %USERPROFILE%\\.codex\\sessions",
-    mac: "Session logs in ~/.codex/sessions",
-  },
-  cursor: {
-    linux: "Your account's usage events on cursor.com",
-    windows: "Your account's usage events on cursor.com",
-    mac: "Your account's usage events on cursor.com",
-  },
-  opencode: {
-    linux: "Messages in ~/.local/share/opencode/opencode.db",
-    windows: "Messages in %USERPROFILE%\\.local\\share\\opencode\\opencode.db",
-    mac: "Messages in ~/.local/share/opencode/opencode.db",
-  },
-  agy: {
-    linux: "Conversations in ~/.gemini/antigravity-cli/conversations",
-    windows: "Conversations in %USERPROFILE%\\.gemini\\antigravity-cli\\conversations",
-    mac: "Conversations in ~/.gemini/antigravity-cli/conversations",
-  },
-};
+/** Where the Cursor CLI keeps its sign-in. */
+const CURSOR_CLI: Record<Os, string> = { linux: "~/.config/cursor", windows: "%APPDATA%\\Cursor", mac: "Keychain" };
 
-const LIMITS_FROM: Record<ProviderSource, string> = {
-  claude: "Anthropic's usage service, the numbers Claude Code's /usage shows",
-  codex: "ChatGPT's usage service, the numbers Codex's /status shows",
-  cursor: "Cursor's dashboard service, the numbers cursor.com/dashboard shows",
-  opencode: "OpenCode Go's usage service, the 5-hour, weekly and monthly meters of your OpenCode Go plan",
-  agy: "agy's own /usage, the weekly limits of your Google AI plan (asked at most every 5 minutes, no model call)",
-};
+/** Where each tool's sign-in is read from, per OS. Mirrors docs/platforms.md. */
+function signInPlace(source: ProviderSource, os: Os): string {
+  switch (source) {
+    case "claude":
+    case "codex":
+      return t(`signIn.${source}.${os}`);
+    case "cursor":
+      return t("signIn.cursor", { place: CURSOR_CLI[os] });
+    case "opencode":
+      return t("signIn.opencode", { path: `${folder("opencode", os)}auth.json` });
+    case "agy":
+      return t("signIn.agy");
+  }
+}
 
-const CONNECT_STEPS: Record<ProviderSource, string[]> = {
-  claude: [
-    "Install Claude Code.",
-    "Run claude in a terminal and sign in (/login).",
-    "Tokai picks it up on the next refresh.",
-  ],
-  codex: ["Install Codex.", "Run codex login and sign in with ChatGPT.", "Tokai picks it up on the next refresh."],
-  cursor: ["Install Cursor.", "Open Cursor and sign in to your account.", "Tokai picks it up on the next refresh."],
-  opencode: [
-    "Install OpenCode.",
-    "Run opencode auth login and choose OpenCode Go.",
-    "Tokai picks it up on the next refresh.",
-  ],
-  agy: ["Install Antigravity (agy).", "Run agy and sign in with Google.", "Tokai picks it up on the next refresh."],
-};
+/** Where each tool's token history is read from, per OS. */
+function historyPlace(source: ProviderSource, os: Os): string {
+  switch (source) {
+    case "claude":
+      return t("historyFrom.claude", { path: folder("projects", os) });
+    case "codex":
+      return t("historyFrom.codex", { path: folder("sessions", os) });
+    case "cursor":
+      return t("historyFrom.cursor");
+    case "opencode":
+      return t("historyFrom.opencode", { path: `${folder("opencode", os)}opencode.db` });
+    case "agy":
+      return t("historyFrom.agy", { path: folder("agy", os) });
+  }
+}
 
-const TIPS = {
-  account: "The account type and plan Tokai found for this sign-in.",
-  limits:
-    "Live limits come from the tool's own usage service: the same numbers the tool shows you. Last read is when Tokai last asked.",
-  history:
-    "Analytics counts tokens from the tool's own records. Logs on this computer are read in place; nothing is uploaded.",
-  signIn:
-    "Where Tokai found the sign-in. Tokai only reads it: it never changes, refreshes or deletes it, so it can never sign the tool out.",
-  quality:
-    "High: read live just now. Medium: from a recent saved copy. Low: from an older snapshot. Unavailable: nothing could be read.",
-};
-
-const STATUS: Record<string, { label: string; tip: string }> = {
-  connected: { label: "Connected", tip: "Signed in on this computer and readable." },
-  not_set_up: {
-    label: "Not connected",
-    tip: "Not installed or not signed in on this computer. Follow the steps below.",
-  },
-  error: { label: "Needs attention", tip: "Set up, but the last read failed. The reason is below." },
-  checking: { label: "Checking…", tip: "Tokai is reading this tool now." },
-};
+/** Where an entry's history and sign-in are read. A second Claude account reads its own folder (`claudeAccounts[].folder`). */
+function placesOf(snapshot: UsageSnapshot, id: ProviderSource, os: Os, entry: ProviderUsage | undefined) {
+  const key = entry ? accountOf(entry) : "";
+  if (!entry || !key) return { history: historyPlace(id, os), signIn: signInPlace(id, os) };
+  const folder = claudeView(snapshot, entry).folder;
+  return {
+    history: t("accounts.transcripts", { folder }),
+    signIn: os === "mac" ? t("accounts.keychainItem", { key }) : `${folder}/.credentials.json`,
+  };
+}
 
 function ago(unixSecs: number | null | undefined): string {
-  if (!unixSecs) return "not yet";
+  if (!unixSecs) return t("ago.notYet");
   const secs = Math.max(0, Math.floor(Date.now() / 1000 - unixSecs));
-  if (secs < 60) return "just now";
-  if (secs < 3600) return `${Math.floor(secs / 60)} min ago`;
-  if (secs < 86_400) return `${Math.floor(secs / 3600)} h ago`;
-  return `${Math.floor(secs / 86_400)} d ago`;
+  if (secs < 60) return t("ago.justNow");
+  const [size, unit] = secs < 3600 ? [60, "min"] : secs < 86_400 ? [3600, "h"] : [86_400, "d"];
+  return t("ago.time", { time: `${Math.floor(secs / Number(size))} ${unit}` });
+}
+
+type Field = "account" | "limits" | "history" | "signIn" | "looked" | "quality";
+
+/** A field's name with the "i" that explains it. */
+function FieldName(props: { field: Field }) {
+  const name = () => t(`sources.${props.field}`);
+  return (
+    <>
+      {name()} <InfoTip text={t(`sources.tip.${props.field}`)} label={t("sources.about", { field: name() })} />
+    </>
+  );
 }
 
 export default function SourcesPane(props: {
@@ -161,9 +129,42 @@ export default function SourcesPane(props: {
       const { mode, planLabel } = claudeView(props.snapshot, provider).account;
       if (mode === "unknown" || !planLabel) return "–";
       const type = mode === "api" ? "API" : mode[0].toUpperCase() + mode.slice(1);
-      return planLabel === type ? type : `${type} · ${planLabel}`;
+      return planLabel === type ? labelText(type) : `${labelText(type)} · ${planLabel}`;
     }
-    return provider?.accountType ? `${provider.accountType} · ${provider.plan}` : "–";
+    return provider?.accountType ? `${labelText(provider.accountType)} · ${provider.plan}` : "–";
+  };
+
+  // Where the sign-in was looked for, and a report link when that did not help.
+  const Looked = (p: { id: ProviderSource }) => {
+    const checks = () => props.snapshot.checks?.[p.id] ?? [];
+    const provider = () => props.snapshot.providers.find((x) => x.source === p.id);
+    const status = () => sourceStatus(props.snapshot, p.id);
+    return (
+      <div class="source-card__looked">
+        <Show when={checks().length > 0}>
+          <span class="source-card__looked-head">
+            <FieldName field="looked" />
+          </span>
+          <ul>
+            <For each={checks()}>
+              {(check) => (
+                <li class={`is-${check.state}`}>
+                  {placeText(check.place)}: {t(`found.${check.state}`)}
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+        <p class="source-card__sub">
+          {t("sources.stillMissing")}{" "}
+          <ReportLink
+            snapshot={props.snapshot}
+            tool={{ source: p.id, name: NAMES[p.id], note: provider()?.note }}
+            status={english(`status.label.${status()}`)}
+          />
+        </p>
+      </div>
+    );
   };
 
   /** One card per tool; with several Claude accounts, one per account. */
@@ -178,26 +179,25 @@ export default function SourcesPane(props: {
     <div class="sources-pane">
       <div class="sources-pane__head">
         <div>
-          <h1 class="analytics__title">Sources</h1>
-          <p class="analytics__subtitle">
-            Tokai connects on its own. It reads the sign-in each tool already saved on this computer and asks that
-            tool's usage service. There is nothing to click: sign in to a tool and it shows up here.
-          </p>
+          <h1 class="analytics__title">{t("nav.sources")}</h1>
+          <p class="analytics__subtitle">{t("sources.subtitle")}</p>
         </div>
         <button class="analytics__back" type="button" disabled={checking()} onClick={() => void checkAgain()}>
-          {checking() ? "Checking…" : "Check again"}
+          {t(checking() ? "status.label.checking" : "sources.checkAgain")}
         </button>
       </div>
       <Show when={os === "mac"}>
         <p class="sources-pane__note">
-          On macOS, the first read of Claude Code's sign-in asks to let Tokai use its Keychain item. Choose{" "}
-          <strong>Always Allow</strong> so it does not ask again.
+          {tAround("sources.macNote", "button")[0]}
+          <strong>{t("sources.macButton")}</strong>
+          {tAround("sources.macNote", "button")[1]}
         </p>
       </Show>
       <Show when={props.snapshot.account.pockets.includes("api") && consoleKey() === null}>
         <p class="sources-pane__note">
-          Claude Console spend is not read yet. To fill the Claude card's API row, paste an Admin API key from your
-          Console organization under <strong>Settings → Claude Console spend</strong>.
+          {tAround("sources.consoleNote", "place")[0]}
+          <strong>{t("sources.consolePlace")}</strong>
+          {tAround("sources.consoleNote", "place")[1]}
         </p>
       </Show>
 
@@ -206,16 +206,18 @@ export default function SourcesPane(props: {
           const provider = () => entry ?? props.snapshot.providers.find((p) => p.source === id);
           const status = () => (entry ? (entry.status ?? "connected") : sourceStatus(props.snapshot, id));
           const hist = () => props.history?.sources.find((s) => s.source === id);
-          // A second Claude account reads its own folder (`claudeAccounts[].folder`).
-          const folder = () => (entry && accountOf(entry) ? claudeView(props.snapshot, entry).folder : null);
+          const places = () => placesOf(props.snapshot, id, os, entry);
           return (
             <section class="card source-card">
               <div class="limits__head">
                 <ModelMark source={id} />
                 <span class="limits__name">{withAccount(NAMES[id], entry)}</span>
                 <span class={`source-card__status is-${status()}`}>
-                  {STATUS[status()].label}
-                  <InfoTip text={STATUS[status()].tip} label={`About ${STATUS[status()].label}`} />
+                  {t(`status.label.${status()}`)}
+                  <InfoTip
+                    text={t(`status.tip.${status()}`)}
+                    label={t("sources.about", { field: t(`status.label.${status()}`) })}
+                  />
                 </span>
               </div>
 
@@ -223,67 +225,64 @@ export default function SourcesPane(props: {
                 when={status() !== "not_set_up"}
                 fallback={
                   <div class="source-card__connect">
-                    <p>To connect {NAMES[id]}:</p>
+                    <p>{t("sources.toConnect", { tool: NAMES[id] })}</p>
                     <ol>
-                      <For each={CONNECT_STEPS[id]}>{(step) => <li>{step}</li>}</For>
+                      <For each={connectSteps(id)}>{(step) => <li>{step}</li>}</For>
                     </ol>
+                    <SignInCommand source={id} />
                     {/* Only when it says more than the steps: which step is missing. */}
                     <Show when={provider()?.note?.includes("installed but")}>
-                      <p class="source-card__reason">{provider()!.note}</p>
+                      <p class="source-card__reason">{whyText(provider()!.note ?? "")}</p>
                     </Show>
+                    <Looked id={id} />
                   </div>
                 }
               >
                 <Show when={status() === "error"}>
-                  <p class="source-card__reason is-error">{provider()?.note}</p>
+                  <p class="source-card__reason is-error">{whyText(provider()?.note ?? "")}</p>
+                  <Looked id={id} />
                 </Show>
                 <dl class="source-card__facts">
                   <dt>
-                    Account <InfoTip text={TIPS.account} label="About Account" />
+                    <FieldName field="account" />
                   </dt>
                   <dd>{planText(id, provider())}</dd>
 
                   <dt>
-                    Usage limits <InfoTip text={TIPS.limits} label="About Usage limits" />
+                    <FieldName field="limits" />
                   </dt>
                   <dd>
-                    {LIMITS_FROM[id]}
+                    {t(`limitsFrom.${id}`)}
                     <span class="source-card__sub">
-                      Last read {ago(provider()?.fetchedAt)}
+                      {t("sources.lastRead", { age: ago(provider()?.fetchedAt) })}
                       {/* A fallback reading explains itself; an error already shows its reason above. */}
                       <Show when={status() === "connected" && provider()?.confidence !== "high" && provider()?.note}>
                         {" · "}
-                        {provider()!.note}
+                        {whyText(provider()!.note ?? "")}
                       </Show>
                     </span>
                   </dd>
 
                   <dt>
-                    Token history <InfoTip text={TIPS.history} label="About Token history" />
+                    <FieldName field="history" />
                   </dt>
                   <dd>
-                    {folder() ? `Session transcripts in ${folder()}/projects` : HISTORY_FROM[id][os]}
-                    <span class="source-card__sub">{hist() ? hist()!.note : "Read when Analytics opens"}</span>
+                    {places().history}
+                    <span class="source-card__sub">{hist() ? readText(hist()!.note) : t("sources.whenOpened")}</span>
                   </dd>
 
                   <dt>
-                    Sign-in <InfoTip text={TIPS.signIn} label="About Sign-in" />
+                    <FieldName field="signIn" />
                   </dt>
                   <dd>
-                    <code>
-                      {folder()
-                        ? os === "mac"
-                          ? `Keychain item “Claude Code-credentials-${accountOf(entry!)}”`
-                          : `${folder()}/.credentials.json`
-                        : SIGN_IN[id][os]}
-                    </code>
-                    <span class="source-card__sub">Read-only</span>
+                    <code>{places().signIn}</code>
+                    <span class="source-card__sub">{t("sources.readOnly")}</span>
                   </dd>
 
                   <dt>
-                    Data quality <InfoTip text={TIPS.quality} label="About Data quality" />
+                    <FieldName field="quality" />
                   </dt>
-                  <dd class="source-card__quality">{provider()?.confidence ?? "–"}</dd>
+                  <dd class="source-card__quality">{provider() ? t(`confidence.${provider()!.confidence}`) : "–"}</dd>
                 </dl>
               </Show>
             </section>

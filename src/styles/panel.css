@@ -549,22 +549,6 @@
   align-items: center;
 }
 
-/* All tab rows open their provider's tab. */
-.model-row--link {
-  cursor: pointer;
-  border-radius: 8px;
-  transition: background 120ms ease;
-}
-
-.model-row--link:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.model-row--link:focus-visible {
-  outline: 2px solid var(--tokai-accent);
-  outline-offset: 1px;
-}
-
 /* All tab plan chips: provider mark + plan, one per provider. */
 .panel__badge--chip {
   gap: 5px;

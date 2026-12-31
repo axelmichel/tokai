@@ -3,6 +3,7 @@
  * `node src/lib/trayStatus.check.ts` (Node 22.18+ strips the types).
  */
 
+import { resetTime } from "./resetClock.ts";
 import { cadence, TOOLTIP_MAX, trayStatus } from "./trayStatus.ts";
 import type { ProviderUsage, UsageLimit, UsageSnapshot } from "./types.ts";
 
@@ -226,6 +227,24 @@ const snap = (providers: ProviderUsage[]) => ({ providers }) as unknown as Usage
   assert(crowded.length <= TOOLTIP_MAX, `crowded tooltip is ${crowded.length} long`);
   assert(crowded.includes("Grok Bot weekly 94%"), `a limit at the warning line is still named: ${crowded}`);
   assert(!crowded.includes("(weekly)") && crowded.includes("resets in"), `kinds dropped before resets: ${crowded}`);
+}
+
+// issue 155: the reset on the clock follows the countdown, and is the first thing dropped when it does not fit.
+{
+  const noon = new Date(2026, 11, 10, 12, 0, 0).getTime() / 1000;
+  const at = noon + 4 * 86_400;
+  const weekly = { ...limit("Weekly limit", 40, undefined, "4d 0h"), resetsAt: at, windowSecs: 7 * 86_400 };
+  const one = trayStatus(snap([tool("codex", "Codex", [weekly])]), noon);
+  assert(
+    one.tooltip === `Tokai\nCodex 40% · resets in 4d 0h (weekly) · ${resetTime(at, noon)}`,
+    `the clock, got ${JSON.stringify(one.tooltip)}`,
+  );
+  assert(one.menu === "Codex 40%", `the menu line stays compact: ${one.menu}`);
+  const three = (["codex", "cursor", "agy"] as const).map((id) => tool(id, "Antigravity", [weekly]));
+  const { tooltip } = trayStatus(snap(three), noon);
+  assert(tooltip.length <= TOOLTIP_MAX, `three tools fit, got ${tooltip.length}`);
+  assert(tooltip.split("(weekly)").length === 4, `the clocks go before the kinds: ${JSON.stringify(tooltip)}`);
+  assert(!tooltip.includes(resetTime(at, noon)), `every clock goes, not some: ${JSON.stringify(tooltip)}`);
 }
 
 if (failures.length) throw new Error(`trayStatus checks failed:\n${failures.join("\n")}`);

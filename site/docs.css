@@ -74,7 +74,8 @@
   font: inherit;
 }
 .toc__search input::placeholder { color: var(--color-muted); }
-.toc__search input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; border-color: transparent; }
+/* Ring drawn inside: the contents column scrolls, so anything outside the box is clipped. */
+.toc__search input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; border-color: transparent; }
 .toc__results:empty { display: none; }
 .toc__results a { display: grid; gap: 2px; padding-block: var(--space-xs); }
 .toc__results small { color: var(--color-muted); font-size: var(--text-xs); line-height: 1.4; }
@@ -169,6 +170,26 @@
 }
 .shot--narrow img { max-width: 22rem; }
 .shot figcaption {
+  margin-top: var(--space-xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.diagram {
+  margin: var(--space-lg) 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 0 var(--rule-hair) var(--color-rule);
+  overflow-x: auto;
+}
+.diagram svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  height: auto;
+  color: var(--color-ink);
+}
+.diagram figcaption {
   margin-top: var(--space-xs);
   color: var(--color-muted);
   font-size: var(--text-sm);

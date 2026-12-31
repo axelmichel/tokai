@@ -1,0 +1,40 @@
+/* The globe that opens a tool's own page (DashboardLink.tsx): quiet until pointed at. */
+.dashboard-link {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--tokai-muted);
+  cursor: pointer;
+}
+
+.dashboard-link svg {
+  width: 14px;
+  height: 14px;
+}
+
+.dashboard-link:hover {
+  background: var(--tokai-border-soft);
+  color: var(--tokai-fg);
+}
+
+.dashboard-link:focus-visible {
+  outline: 2px solid var(--tokai-accent);
+}
+
+/* Analytics → Limits: at the end of the tool's heading. */
+.limits__head .dashboard-link {
+  margin-left: auto;
+}
+
+/* The All tab: beside the card's heading, which is itself a button. */
+.usage-card__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}

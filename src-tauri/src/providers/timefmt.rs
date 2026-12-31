@@ -45,6 +45,11 @@ fn countdown(delta: i64) -> String {
 }
 
 pub(super) fn parse_iso_to_unix(iso: &str) -> Option<i64> {
+    parse_iso_to_unix_ms(iso).map(|ms| ms.div_euclid(1000))
+}
+
+/// Unix milliseconds: the fraction of a second kept to the millisecond.
+pub(super) fn parse_iso_to_unix_ms(iso: &str) -> Option<i64> {
     let trimmed = iso.trim().trim_end_matches('Z');
     let (date, rest) = trimmed.split_once('T')?;
     let mut date_parts = date.split('-');
@@ -76,7 +81,14 @@ pub(super) fn parse_iso_to_unix(iso: &str) -> Option<i64> {
     let hour: i64 = time_parts.next()?.parse().ok()?;
     let minute: i64 = time_parts.next()?.parse().ok()?;
     let second_str = time_parts.next().unwrap_or("0");
-    let second: i64 = second_str.split('.').next().unwrap_or("0").parse().ok()?;
+    let (whole, fraction) = second_str.split_once('.').unwrap_or((second_str, ""));
+    let second: i64 = whole.parse().ok()?;
+    // ".5" is 500 ms, ".123456" is 123 ms.
+    let millis = fraction
+        .chars()
+        .chain(std::iter::repeat('0'))
+        .take(3)
+        .try_fold(0, |acc, c| Some(acc * 10 + i64::from(c.to_digit(10)?)))?;
 
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
@@ -85,7 +97,7 @@ pub(super) fn parse_iso_to_unix(iso: &str) -> Option<i64> {
     let doy = (153 * mp + 2) / 5 + day - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146_097 + doe - 719_468;
-    Some(days * 86_400 + hour * 3_600 + minute * 60 + second - offset_secs)
+    Some((days * 86_400 + hour * 3_600 + minute * 60 + second - offset_secs) * 1000 + millis)
 }
 
 pub(super) fn now_unix_ms() -> u64 {
@@ -105,6 +117,31 @@ pub(super) fn format_system_now() -> String {
 #[cfg(test)]
 mod tests {
     use super::{countdown, parse_iso_to_unix};
+
+    #[test]
+    fn milliseconds_are_kept_and_seconds_still_floor() {
+        use super::parse_iso_to_unix_ms;
+        let ms = parse_iso_to_unix_ms("2026-12-07T17:00:01.25Z").unwrap();
+        assert_eq!(ms % 1000, 250);
+        assert_eq!(
+            parse_iso_to_unix_ms("2026-12-07T17:00:01.123456Z").unwrap() % 1000,
+            123
+        );
+        assert_eq!(
+            parse_iso_to_unix_ms("2026-12-07T17:00:01Z").unwrap(),
+            ms - 250
+        );
+        assert_eq!(
+            parse_iso_to_unix("2026-12-07T17:00:01.999Z"),
+            Some((ms - 250) / 1000)
+        );
+        assert_eq!(
+            parse_iso_to_unix_ms("2026-12-07T22:30:01.500+05:30"),
+            Some(ms + 250),
+            "an offset still applies"
+        );
+        assert_eq!(parse_iso_to_unix_ms("2026-12-07T17:00:01.x5Z"), None);
+    }
 
     #[test]
     fn countdown_counts_seconds_in_the_last_minute() {

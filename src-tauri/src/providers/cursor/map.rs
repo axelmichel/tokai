@@ -176,7 +176,7 @@ pub(super) fn bundle_from_cursor(
             fetched_at: None,
             status: crate::providers::ProviderStatus::Connected,
             confidence: confidence.clone(),
-            resets: Vec::new(),
+            ..Default::default()
         },
         models: Vec::new(),
         account: AccountInfo {

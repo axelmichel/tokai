@@ -3,6 +3,7 @@
  * this computer (localStorage) and read again at every launch.
  */
 import { createSignal } from "solid-js";
+import { t } from "./i18n.ts";
 import type { AnalyticsSection, AnalyticsTab, SourceId } from "./types.ts";
 
 // ---- Start view -----------------------------------------------------------
@@ -10,21 +11,38 @@ import type { AnalyticsSection, AnalyticsTab, SourceId } from "./types.ts";
 /** A view Tokai can open on: a panel tab, an Analytics view or another Analytics tab. */
 export type StartView = `panel:${SourceId}` | `analytics:${AnalyticsSection}` | Exclude<AnalyticsTab, "analytics">;
 
-export const START_VIEWS: { id: StartView; label: string; group: "Panel" | "Analytics" }[] = [
-  { id: "panel:all", label: "All", group: "Panel" },
-  { id: "panel:claude", label: "Claude", group: "Panel" },
-  { id: "panel:codex", label: "Codex", group: "Panel" },
-  { id: "panel:cursor", label: "Cursor", group: "Panel" },
-  { id: "panel:opencode", label: "OpenCode", group: "Panel" },
-  { id: "panel:agy", label: "Antigravity", group: "Panel" },
-  { id: "analytics:usage", label: "Usage", group: "Analytics" },
-  { id: "analytics:live", label: "Live", group: "Analytics" },
-  { id: "analytics:models", label: "Models", group: "Analytics" },
-  { id: "analytics:limits", label: "Limits", group: "Analytics" },
-  { id: "checkup", label: "Checkup", group: "Analytics" },
-  { id: "sources", label: "Sources", group: "Analytics" },
-  { id: "settings", label: "Settings", group: "Analytics" },
+export const START_VIEWS: { id: StartView; group: "panel" | "analytics" }[] = [
+  { id: "panel:all", group: "panel" },
+  { id: "panel:claude", group: "panel" },
+  { id: "panel:codex", group: "panel" },
+  { id: "panel:cursor", group: "panel" },
+  { id: "panel:opencode", group: "panel" },
+  { id: "panel:agy", group: "panel" },
+  { id: "analytics:usage", group: "analytics" },
+  { id: "analytics:live", group: "analytics" },
+  { id: "analytics:models", group: "analytics" },
+  { id: "analytics:limits", group: "analytics" },
+  { id: "checkup", group: "analytics" },
+  { id: "sources", group: "analytics" },
+  { id: "settings", group: "analytics" },
 ];
+
+/** The tools by the short name their panel tab has. */
+export const PANEL_TOOLS: Record<Exclude<SourceId, "all">, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  cursor: "Cursor",
+  opencode: "OpenCode",
+  agy: "Antigravity",
+};
+
+/** A start view's name: the tool, or the view as the panel and Analytics call it. */
+export function startViewName(view: StartView): string {
+  const [kind, part] = view.split(":");
+  if (kind === "analytics") return viewName(part as AnalyticsSection);
+  if (kind !== "panel") return t(`nav.${kind as "checkup" | "sources" | "settings"}`);
+  return part === "all" ? t("panel.all") : PANEL_TOOLS[part as keyof typeof PANEL_TOOLS];
+}
 
 export const DEFAULT_START_VIEW: StartView = "panel:all";
 const START_VIEW_KEY = "tokai.startView";
@@ -84,7 +102,7 @@ export function readStartView(): StartView {
 
 const [storedView, setStoredView] = createSignal<StartView | null>(null);
 
-/** The start view, reactive: the sidebar pin and Settings → Layout show the same one. */
+/** The start view, reactive: the sidebar pin and Settings → Essentials (Open on) show the same one. */
 export function startView(): StartView {
   return storedView() ?? readStartView();
 }
@@ -107,7 +125,7 @@ function writeStartView(view: StartView, beforePin: StartView | null): void {
   save(BEFORE_PIN_KEY, beforePin);
 }
 
-/** Settings → Open on: a choice of its own, so no pin is waiting to be undone. */
+/** Settings → Essentials → Open on: a choice of its own, so no pin is waiting to be undone. */
 export function storeStartView(view: StartView): void {
   writeStartView(view, null);
 }
@@ -150,9 +168,11 @@ export type CardId =
   | "burn"
   | "weekly-quota"
   | "active-agents"
+  | "agent-hours"
   | "agent-peaks"
   | "models"
-  | "limits";
+  | "limits"
+  | "reset-log";
 
 /** Full width above the columns, the left and right columns, full width below. */
 export type Lane = "top" | "left" | "right" | "bottom";
@@ -160,34 +180,19 @@ export type Lane = "top" | "left" | "right" | "bottom";
 /** Each Analytics view, lane by lane, in the order its cards show. */
 export type Layout = Record<AnalyticsSection, Record<Lane, CardId[]>>;
 
-export const CARD_VIEWS: { id: AnalyticsSection; label: string }[] = [
-  { id: "usage", label: "Usage" },
-  { id: "live", label: "Live" },
-  { id: "models", label: "Models" },
-  { id: "limits", label: "Limits" },
+export const CARD_VIEWS: { id: AnalyticsSection }[] = [
+  { id: "usage" },
+  { id: "live" },
+  { id: "models" },
+  { id: "limits" },
 ];
+export const viewName = (view: AnalyticsSection): string => t(`view.${view}`);
 
-export const LANES: { id: Lane; label: string }[] = [
-  { id: "top", label: "Top, full width" },
-  { id: "left", label: "Left column" },
-  { id: "right", label: "Right column" },
-  { id: "bottom", label: "Bottom, full width" },
-];
+export const LANES: { id: Lane }[] = [{ id: "top" }, { id: "left" }, { id: "right" }, { id: "bottom" }];
 
-export const CARD_TITLES: Record<CardId, string> = {
-  stats: "Totals",
-  tokens: "Tokens by day",
-  share: "Share of tokens",
-  "top-models": "Top models",
-  heatmap: "When you work",
-  "limits-now": "Limits now",
-  burn: "Burn rate",
-  "weekly-quota": "Quota",
-  "active-agents": "Active agents",
-  "agent-peaks": "Agent peaks",
-  models: "Models table",
-  limits: "Limits by tool",
-};
+export const laneName = (lane: Lane): string => t(`layout.lane.${lane}`);
+
+export const cardTitle = (card: CardId): string => t(`card.${card}`);
 
 /** Cards that follow the range picker (Today, 7D, 30D). */
 export const RANGE_CARDS: ReadonlySet<CardId> = new Set([
@@ -205,13 +210,13 @@ const empty = (): Record<Lane, CardId[]> => ({ top: [], left: [], right: [], bot
 export function defaultLayout(): Layout {
   return {
     usage: { top: ["stats"], left: ["tokens", "share", "top-models", "heatmap"], right: ["limits-now"], bottom: [] },
-    live: { top: [], left: ["weekly-quota"], right: ["burn"], bottom: ["active-agents", "agent-peaks"] },
+    live: { top: [], left: ["weekly-quota"], right: ["burn"], bottom: ["active-agents", "agent-hours", "agent-peaks"] },
     models: { ...empty(), top: ["models"] },
-    limits: { ...empty(), top: ["limits"] },
+    limits: { ...empty(), top: ["limits", "reset-log"] },
   };
 }
 
-const CARD_IDS = Object.keys(CARD_TITLES) as CardId[];
+const CARD_IDS = Object.values(defaultLayout()).flatMap((lanes) => Object.values(lanes).flat());
 const isCardId = (value: unknown): value is CardId => CARD_IDS.includes(value as CardId);
 
 export type Placement = { view: AnalyticsSection; lane: Lane; index: number };
@@ -313,34 +318,6 @@ export function readLayout(): Layout {
 export function storeLayout(layout: Layout): void {
   try {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-  } catch {
-    // ignore quota / private mode
-  }
-}
-
-// ---- Use first (All tab) ---------------------------------------------------
-
-/** The All tab's "Use … now" line (on), and cards sorted by it (off). */
-export type UseFirstPrefs = { hint: boolean; sort: boolean };
-
-const USE_FIRST_KEY = "tokai.useFirst.v1";
-const USE_FIRST_DEFAULT: UseFirstPrefs = { hint: true, sort: false };
-
-export function readUseFirst(): UseFirstPrefs {
-  try {
-    const raw = JSON.parse(localStorage.getItem(USE_FIRST_KEY) ?? "null") as Partial<UseFirstPrefs> | null;
-    return {
-      hint: typeof raw?.hint === "boolean" ? raw.hint : USE_FIRST_DEFAULT.hint,
-      sort: typeof raw?.sort === "boolean" ? raw.sort : USE_FIRST_DEFAULT.sort,
-    };
-  } catch {
-    return { ...USE_FIRST_DEFAULT };
-  }
-}
-
-export function storeUseFirst(prefs: UseFirstPrefs): void {
-  try {
-    localStorage.setItem(USE_FIRST_KEY, JSON.stringify(prefs));
   } catch {
     // ignore quota / private mode
   }

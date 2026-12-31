@@ -33,7 +33,43 @@ Thanks to @jonit-dev for testing the Windows installer and to @alexbenfica for t
 
 ---
 
-Install with one command: https://rsaz.github.io/tokai/#install`,
+Install with one command: https://rsaz.github.io/tokai/#install
+
+<!-- notes:pt-BR
+## What's new in ${next}
+
+### Features
+- **Atualizações dentro do Tokai.** Quando sai uma nova versão, a versão ao lado do nome **tokai** vira um botão de atualizar. Um clique baixa, verifica a assinatura e reinicia o Tokai na nova versão. No Linux, o \`.deb\` e o \`.rpm\` pedem sua senha; o AppImage se atualiza sozinho.
+- **Novidades, assim que você atualiza.** A primeira abertura depois de uma atualização mostra o que mudou, uma novidade por vez. Pulou algumas versões? Você vê todas desde a que tinha.
+- **Verificar atualizações nas Configurações.** O Tokai consulta o GitHub ao abrir e a cada 6 horas. Desligue em **Configurações → Atualizações** ou verifique na hora. Ele lê um pequeno arquivo público e não envia nada.
+
+### Fixes
+- **Limite semanal do Codex depois de um reset.** A barra não mostra mais o número da semana passada por um minuto depois da virada.
+- **Plano do Cursor no Windows.** O nome do plano não aparecia quando o Cursor guardava o login criptografado.
+
+### Docs
+- Uma nova página **Novidades** no site lista todas as versões.
+
+Obrigado a @jonit-dev por testar o instalador do Windows e a @alexbenfica pela ideia (#58).
+-->
+
+<!-- notes:es
+## What's new in ${next}
+
+### Features
+- **Actualizaciones dentro de Tokai.** Cuando sale una nueva versión, la versión junto al nombre **tokai** se convierte en un botón de actualizar. Un clic la descarga, comprueba su firma y reinicia Tokai en la nueva versión. En Linux, el \`.deb\` y el \`.rpm\` piden tu contraseña; el AppImage se actualiza solo.
+- **Novedades, nada más actualizar.** La primera vez que se abre después de una actualización te enseña lo que cambió, una novedad cada vez. ¿Te saltaste algunas versiones? Ves todas desde la que tenías.
+- **Buscar actualizaciones en Ajustes.** Tokai consulta GitHub al abrirse y cada 6 horas. Desactívalo en **Ajustes → Actualizaciones** o compruébalo a mano. Lee un pequeño archivo público y no envía nada.
+
+### Fixes
+- **Límite semanal de Codex después de un reinicio.** La barra ya no muestra la cifra de la semana pasada durante un minuto tras el cambio.
+- **Plan de Cursor en Windows.** Faltaba el nombre del plan cuando Cursor guardaba el inicio de sesión cifrado.
+
+### Docs
+- Una nueva página de **Novedades** en el sitio reúne todas las versiones.
+
+Gracias a @jonit-dev por probar el instalador de Windows y a @alexbenfica por la idea (#58).
+-->`,
     },
     {
       version: current,

@@ -1,6 +1,7 @@
 // What's new as a sequence of slides: one per feature, one for the fixes and
 // docs of each release, and a finale that thanks the contributors. Built from
 // the releases between the version last seen and the running one.
+import { type TextKey, t } from "./i18n.ts";
 import {
   type Inline,
   type NoteItem,
@@ -37,8 +38,8 @@ function featureSlides(version: string, notes: ReleaseNotes): Slide[] {
   }));
 }
 
-export function buildTour(list: PublishedRelease[], from: string | null, to: string): Tour {
-  const found = releasesBetween(list, from, to);
+export function buildTour(list: PublishedRelease[], from: string | null, to: string, language = "en"): Tour {
+  const found = releasesBetween(list, from, to, undefined, language);
   const slides: Slide[] = [];
   const missing: string[] = [];
   const thanks: Inline[][] = [];
@@ -72,10 +73,14 @@ export function buildTour(list: PublishedRelease[], from: string | null, to: str
 
 /** The intro's line under the title: what the tour holds. */
 export function tourSummary(tour: Tour, from: string | null, loading: boolean): string {
-  if (loading) return "Reading the release notes…";
-  if (!tour.features && !tour.fixes) return "Here is where to read about it.";
-  const count = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "");
-  const parts = [count(tour.features, "new feature", "new features"), count(tour.fixes, "fix", "fixes")];
-  const since = tour.versions.length > 1 && from ? `${tour.versions.length} releases since ${from}` : "";
+  if (loading) return t("whatsNew.reading");
+  if (!tour.features && !tour.fixes) return t("whatsNew.readElsewhere");
+  const count = (n: number, one: TextKey, many: TextKey) => (n ? t(n === 1 ? one : many, { count: n }) : "");
+  const parts = [
+    count(tour.features, "whatsNew.feature", "whatsNew.features"),
+    count(tour.fixes, "whatsNew.fix", "whatsNew.fixes"),
+  ];
+  const since =
+    tour.versions.length > 1 && from ? t("whatsNew.since", { count: tour.versions.length, version: from }) : "";
   return [since, ...parts].filter(Boolean).join(" · ");
 }

@@ -3,9 +3,13 @@ import { ModelMark } from "../../components/icons";
 import { owns, withAccount } from "../../lib/accounts";
 import { createCopy, sessionFixPrompt } from "../../lib/fixPrompts";
 import { compact, modelName } from "../../lib/history";
-import { type SessionFlag, sessionFlags } from "../../lib/sessionFlags";
+import { t } from "../../lib/i18n";
+import { dateLocale } from "../../lib/language";
+import { cardTitle } from "../../lib/layout";
+import { flagHint, flagLabel, type SessionFlag, sessionFlags } from "../../lib/sessionFlags";
 import { displayTitle, loadNames, rename, sessionKey, storeNames } from "../../lib/sessionNames";
-import { burnShares, getActiveSessions, idleText, sessionsFor, TOOL_NAMES } from "../../lib/sessions";
+import { burnShares, getActiveSessions, idleText, sessionsFor, shareTitle, TOOL_NAMES } from "../../lib/sessions";
+import { liveSpeed } from "../../lib/tokenSpeed";
 import type { ActiveSession, ProviderUsage, SourceId, Subagent } from "../../lib/types";
 
 const SESSIONS_REFRESH_MS = 30_000;
@@ -62,7 +66,7 @@ export default function ActiveAgents(props: {
   const [open, setOpen] = createSignal<string | null>(null);
   const parentTitle = (s: ActiveSession) => {
     const parent = read()?.find((p) => p.source === s.source && p.id === s.parentId);
-    return parent ? title(parent) : `session ${s.parentId?.slice(0, 8)}`;
+    return parent ? title(parent) : t("agents.parent", { id: s.parentId?.slice(0, 8) ?? "" });
   };
   const { copied, copy } = createCopy();
   const title = (s: ActiveSession) => displayTitle(s, names());
@@ -77,34 +81,30 @@ export default function ActiveAgents(props: {
     <>
       <div class="live__head">
         <div>
-          <h2 class="card__title">Active agents</h2>
-          <p class="live__sub">
-            Sessions with activity in the last 30 minutes · burn share is each one's part of the last hour's tokens
-          </p>
+          <h2 class="card__title">{cardTitle("active-agents")}</h2>
+          <p class="live__sub">{t("agents.sub")}</p>
         </div>
       </div>
       <Show when={error()}>
-        <p class="limits__note">Could not read sessions. {error()}</p>
+        <p class="limits__note">{t("agents.error", { error: error()! })}</p>
       </Show>
       <Show
         when={sessions()?.length}
-        fallback={
-          <p class="chart-empty">{sessions() ? "No session active in the last 30 minutes." : "Reading sessions…"}</p>
-        }
+        fallback={<p class="chart-empty">{t(sessions() ? "agents.none" : "agents.reading")}</p>}
       >
-        <div class="agents" role="table" aria-label="Active agents">
+        <div class="agents" role="table" aria-label={cardTitle("active-agents")}>
           <div class="agents__row agents__row--head" role="row">
-            <span role="columnheader">Session</span>
-            <span role="columnheader">Model</span>
-            <span role="columnheader">Burn share</span>
-            <span class="num" role="columnheader">
-              Context
+            <span role="columnheader">{t("agents.session")}</span>
+            <span role="columnheader">{t("models.model")}</span>
+            <span role="columnheader">{t("agents.share")}</span>
+            <span class="num" role="columnheader" title={t("agents.contextHint")}>
+              {t("agents.context")}
             </span>
             <span class="num" role="columnheader">
-              Age
+              {t("agents.age")}
             </span>
             <span class="num" role="columnheader">
-              Idle
+              {t("agents.idle")}
             </span>
           </div>
           <For each={sessions()}>
@@ -127,8 +127,8 @@ export default function ActiveAgents(props: {
                       )}
                     </span>
                     <Show when={s.parentId}>
-                      <span class="agents__badge" title={`Started by ${parentTitle(s)}`}>
-                        Subagent
+                      <span class="agents__badge" title={t("agents.startedBy", { session: parentTitle(s) })}>
+                        {t("agents.subagent")}
                       </span>
                     </Show>
                     <Show when={s.subagentCount}>
@@ -138,7 +138,7 @@ export default function ActiveAgents(props: {
                         aria-expanded={open() === sessionKey(s)}
                         onClick={() => setOpen(open() === sessionKey(s) ? null : sessionKey(s))}
                       >
-                        {s.subagentCount} {s.subagentCount === 1 ? "subagent" : "subagents"}
+                        {t(s.subagentCount === 1 ? "agents.oneWorker" : "agents.workers", { count: s.subagentCount })}
                       </button>
                     </Show>
                     <For each={flags(s)}>
@@ -146,10 +146,10 @@ export default function ActiveAgents(props: {
                         <button
                           class="agents__flag"
                           type="button"
-                          title={`${f.hint} Click to copy a fix prompt.`}
+                          title={t("agents.copyHint", { hint: flagHint(f) })}
                           onClick={() => void copy(`${sessionKey(s)}:${f.kind}`, sessionFixPrompt(s, f, title(s)))}
                         >
-                          {copied(`${sessionKey(s)}:${f.kind}`) ? "Copied" : f.label}
+                          {copied(`${sessionKey(s)}:${f.kind}`) ? t("share.copied") : flagLabel(f)}
                         </button>
                       )}
                     </For>
@@ -164,7 +164,7 @@ export default function ActiveAgents(props: {
                 <span class="agents__model" role="cell" title={s.model}>
                   {s.model ? modelName(s.model) : "–"}
                 </span>
-                <span class="agents__share" role="cell">
+                <span class="agents__share" role="cell" title={shareTitle(s)}>
                   <span class="agents__share-pct">{Math.round(shares()[i()] * 100)}%</span>
                   <span class="meter meter--share">
                     <span
@@ -174,12 +174,14 @@ export default function ActiveAgents(props: {
                   </span>
                 </span>
                 <span
-                  class="num"
-                  classList={{ "num--warn": has(s, "context") }}
+                  class="num agents__ctx"
                   role="cell"
-                  title="Input and cache tokens of the last turn"
+                  title={`${t("agents.contextTip", { tokens: s.contextTokens.toLocaleString(dateLocale()) })}\n${liveSpeed(s, props.now / 1000).title}`}
                 >
-                  {compact(s.contextTokens)}
+                  <span classList={{ "num--warn": has(s, "context") }}>{compact(s.contextTokens)}</span>
+                  <span class="agents__speed" classList={{ "is-idle": liveSpeed(s, props.now / 1000).idle }}>
+                    {liveSpeed(s, props.now / 1000).text}
+                  </span>
                 </span>
                 <span class="num" classList={{ "num--warn": has(s, "long-lived") }} role="cell">
                   {idleText(props.now / 1000 - s.startedAt)}
@@ -196,12 +198,12 @@ export default function ActiveAgents(props: {
   );
 }
 
-const ago = (secs: number) => (secs < 60 ? "active now" : `${idleText(secs)} ago`);
+const ago = (secs: number) => (secs < 60 ? t("agents.active") : t("ago.time", { time: idleText(secs) }));
 
 /** A session's workers, newest first: active ones (a turn in the last 30 minutes) get a dot. */
 function Workers(props: { workers: Subagent[]; count: number; now: number }) {
   return (
-    <ul class="agents__workers" aria-label="Subagents">
+    <ul class="agents__workers" aria-label={t("agents.workersList")}>
       <For each={props.workers}>
         {(w) => (
           <li classList={{ "is-active": props.now - w.lastAt <= 1800 }}>
@@ -210,13 +212,13 @@ function Workers(props: { workers: Subagent[]; count: number; now: number }) {
               {w.name}
             </span>
             <span class="agents__worker-meta" title={w.model}>
-              {w.model ? modelName(w.model) : "no reply yet"} · {ago(props.now - w.lastAt)}
+              {w.model ? modelName(w.model) : t("agents.noReply")} · {ago(props.now - w.lastAt)}
             </span>
           </li>
         )}
       </For>
       <Show when={props.count > props.workers.length}>
-        <li class="agents__worker-more">and {props.count - props.workers.length} more</li>
+        <li class="agents__worker-more">{t("agents.more", { count: props.count - props.workers.length })}</li>
       </Show>
     </ul>
   );
@@ -249,11 +251,11 @@ function SessionName(props: {
           <button
             class="agents__rename"
             type="button"
-            title="Rename this session in Tokai"
-            aria-label={`Rename ${props.title}`}
+            title={t("agents.renameHint")}
+            aria-label={t("agents.renameOf", { session: props.title })}
             onClick={() => props.onEdit()}
           >
-            Rename
+            {t("agents.rename")}
           </button>
         </span>
       }
@@ -261,7 +263,7 @@ function SessionName(props: {
       <input
         class="agents__name-input"
         value={props.title}
-        aria-label="Session name (empty restores the tool's name)"
+        aria-label={t("agents.nameField")}
         ref={(el) => {
           done = false;
           queueMicrotask(() => el.select());

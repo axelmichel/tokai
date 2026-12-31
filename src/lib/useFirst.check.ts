@@ -4,7 +4,7 @@
  */
 
 import type { ProviderUsage, UsageLimit } from "./types.ts";
-import { mainLimit, useFirstDetail, useFirstNext, useFirstPlan } from "./useFirst.ts";
+import { mainLimit, useFirstNext, useFirstPlan, useFirstTitle } from "./useFirst.ts";
 
 const order = (tools: ProviderUsage[]) => useFirstPlan(tools, now).order;
 
@@ -62,8 +62,10 @@ function tool(
   assert(plan.order[0]?.leftNow === 70, `codex room now, got ${plan.order[0]?.leftNow}`);
   // 30% in 6 days -> 35% at reset -> 65% unused (estimate, tooltip only).
   assert(plan.order[0]?.leftAtReset === 65, `codex left at reset, got ${plan.order[0]?.leftAtReset}`);
-  assert(useFirstDetail(plan.order[0], now) === "70% left · resets in 1d 0h", useFirstDetail(plan.order[0], now));
-  assert(useFirstNext(plan, now) === "Weekly limit · Next: claude", `next line, got ${useFirstNext(plan, now)}`);
+  // Issue 166: line 2 is what comes next, nothing else; the figures stay on the cards and in the tooltip.
+  assert(useFirstNext(plan, now) === "Next: claude", `next line, got ${useFirstNext(plan, now)}`);
+  const title = useFirstTitle(plan.order[0], now);
+  assert(title.startsWith("codex · Weekly limit: 30% used, resets in 1d 0h. At its"), `tooltip figures, got ${title}`);
 }
 
 // #32: Codex weekly at 92% resets this week; Cursor's monthly pools reset in 29 days.
@@ -90,6 +92,8 @@ function tool(
   assert(plan.order[1]?.source === "cursor", "#32: Cursor next");
   assert(plan.order[1]?.label === "Cursor models", `#32: Cursor's pool with room, got ${plan.order[1]?.label}`);
   assert(plan.order[1]?.caveat?.label === "Grok Bot weekly", "#32: Grok Bot named as a caveat");
+  const title = useFirstTitle(plan.order[1], now);
+  assert(title.includes("Grok Bot weekly is at 94%."), `#32: nearly full caveat in the tooltip, got ${title}`);
   assert(!plan.order.some((o) => o.source === "agy"), "#32: spent Antigravity not suggested");
 }
 
@@ -118,9 +122,12 @@ function tool(
     now,
   );
   assert(
-    useFirstNext(cursorOnly, now) === "Cursor models · Grok Bot weekly full, resets in 3h 0m · Next: codex in 4d 0h",
-    `#34: caveat and come-back, got ${useFirstNext(cursorOnly, now)}`,
+    useFirstNext(cursorOnly, now) === "Next: codex, back in 4d 0h",
+    `#34: come-back on line 2, got ${useFirstNext(cursorOnly, now)}`,
   );
+  // Issue 166: the full side pool moved from line 2 to the tooltip; it is still named.
+  const title = useFirstTitle(cursorOnly.order[0], now);
+  assert(title.includes("Grok Bot weekly is full, resets in 3h 0m."), `#34: caveat in the tooltip, got ${title}`);
 }
 
 // One usable tool still gets "now", and "next" says when a spent one comes back.
@@ -130,7 +137,7 @@ function tool(
     now,
   );
   assert(plan.order.length === 1 && plan.order[0].source === "codex", "one usable tool is suggested");
-  assert(useFirstNext(plan, now) === "Weekly limit · Next: agy in 2h 0m", `come-back, got ${useFirstNext(plan, now)}`);
+  assert(useFirstNext(plan, now) === "Next: agy, back in 2h 0m", `come-back, got ${useFirstNext(plan, now)}`);
 }
 
 // Only one tool at all: nothing to choose between.
@@ -154,7 +161,7 @@ assert(
   );
   assert(plan.order.length === 1 && plan.order[0].source === "claude", "a 5-hour stop blocks the tool");
   assert(
-    useFirstNext(plan, now) === "Weekly · all models · Next: codex in 1h 0m",
+    useFirstNext(plan, now) === "Next: codex, back in 1h 0m",
     `back after the 5-hour, got ${useFirstNext(plan, now)}`,
   );
 }

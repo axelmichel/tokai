@@ -1,15 +1,10 @@
 import { createMemo, Show } from "solid-js";
 import { withAccount } from "../lib/accounts";
-import { openAnalyticsOn, readUseFirst } from "../lib/layout";
+import { tAround } from "../lib/i18n";
+import { openAnalyticsOn } from "../lib/layout";
 import type { UsageSnapshot } from "../lib/types";
-import {
-  orderByUseFirst,
-  type UseFirst,
-  useFirstDetail,
-  useFirstNext,
-  useFirstPlan,
-  useFirstTitle,
-} from "../lib/useFirst";
+import { orderByUseFirst, type UseFirst, useFirstNext, useFirstPlan, useFirstTitle } from "../lib/useFirst";
+import { readUseFirst } from "../lib/useFirstPrefs";
 import { ModelMark } from "./icons";
 
 const NAMES: Record<UseFirst["source"], string> = {
@@ -36,7 +31,7 @@ export function createUseFirst(props: { snapshot: UsageSnapshot; savedAt: number
     return {
       now,
       first: settled ? (order[0] ?? null) : null,
-      /** "Cursor models · Grok Bot weekly full, resets in 3h · Next: Claude" */
+      /** "Next: Claude", or "Next: Codex, back in 2h" when no other tool is usable now. */
       next: settled ? useFirstNext(plan, now) : null,
       /** The All tab's cards: suggested tools first when Settings asks for it. */
       arrange: (keys: string[]) => (prefs.hint && prefs.sort ? orderByUseFirst(keys, order) : keys),
@@ -45,8 +40,9 @@ export function createUseFirst(props: { snapshot: UsageSnapshot; savedAt: number
 }
 
 /**
- * "Use Codex now   60% left · resets in 6h ›", with "Weekly limit · Next: Cursor"
- * under it: opens Analytics → Limits.
+ * "Use Codex now ›" with "Next: Cursor" under it (issue 166): which tool now, which next.
+ * The figures are on the cards; the limit, a nearly full side pool and the estimate are
+ * in the tooltip. Opens Analytics → Limits.
  */
 export default function UseFirstHint(props: {
   hint: { first: UseFirst | null; next: string | null; now: number };
@@ -68,11 +64,10 @@ export default function UseFirstHint(props: {
         >
           <ModelMark source={item().source} />
           <span class="use-first__text">
-            <span class="use-first__row">
-              <span class="use-first__lead">
-                Use <strong>{withAccount(NAMES[item().source], item())}</strong> now
-              </span>
-              <span class="use-first__detail">{useFirstDetail(item(), props.hint.now)}</span>
+            <span class="use-first__lead">
+              {tAround("useFirst.lead", "tool")[0]}
+              <strong>{withAccount(NAMES[item().source], item())}</strong>
+              {tAround("useFirst.lead", "tool")[1]}
             </span>
             <Show when={props.hint.next}>{(next) => <span class="use-first__next">{next()}</span>}</Show>
           </span>

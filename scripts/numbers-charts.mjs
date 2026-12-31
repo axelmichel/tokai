@@ -34,8 +34,8 @@ export function splitBar(platforms, total) {
   return `<div class="split" role="img" aria-label="Downloads by platform: ${platforms.map((p) => `${html(p.name)} ${pct(p.value, total)}%`).join(", ")}">${parts}</div>`;
 }
 
-/** A card per platform: its downloads, share, and each file kind as a thin bar. */
-export function platformCards(platforms, total) {
+/** A card per platform: its count, share of `unit`, and each kind as a thin bar. */
+export function platformCards(platforms, total, unit = "downloads") {
   return `<div class="platforms">${platforms
     .map((p) => {
       const max = Math.max(1, ...p.kinds.map((k) => k.value));
@@ -45,7 +45,7 @@ export function platformCards(platforms, total) {
             `<li><span class="kind__name">${html(k.label)}</span><span class="kind__track" aria-hidden="true"><span class="kind__fill" style="width:${((k.value / max) * 100).toFixed(1)}%"></span></span><span class="kind__value num">${NUM.format(k.value)}</span></li>`,
         )
         .join("");
-      return `<article class="platform"><h3 class="platform__name">${html(p.name)}</h3><p class="platform__value num">${NUM.format(p.value)}</p><p class="platform__share">${pct(p.value, total)}% of downloads</p><ul class="kinds" aria-label="${html(p.name)} by file">${kinds}</ul></article>`;
+      return `<article class="platform"><h3 class="platform__name">${html(p.name)}</h3><p class="platform__value num">${NUM.format(p.value)}</p><p class="platform__share">${pct(p.value, total)}% of ${html(unit)}</p><ul class="kinds" aria-label="${html(p.name)}: ${html(unit)} by kind">${kinds}</ul></article>`;
     })
     .join("")}</div>`;
 }
@@ -98,7 +98,8 @@ export function starLine(points) {
   const values = points.map((p) => p.value);
   const [lo, hi] = [Math.min(...values), Math.max(...values)];
   const x = (i) => left + (i / (points.length - 1)) * (w - left - right);
-  const y = (v) => h - bottom - ((v - lo) / Math.max(1, hi - lo)) * (h - top - bottom);
+  // No change at all: a level line through the middle, not along the floor.
+  const y = (v) => (hi === lo ? (top + h - bottom) / 2 : h - bottom - ((v - lo) / (hi - lo)) * (h - top - bottom));
   const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
   const area = `${path} L${x(points.length - 1).toFixed(1)},${h - bottom} L${x(0).toFixed(1)},${h - bottom} Z`;
   const dots = points
@@ -119,6 +120,14 @@ export function starLine(points) {
 
 /** Views per day, with the date range and the busiest day. */
 export function viewColumns(days) {
+  return dayColumns(days, "views", "Repository views per day");
+}
+
+/**
+ * One column per day of `days` ({ date, count, uniques? }), counted in `unit`,
+ * with the date range and the busiest day.
+ */
+export function dayColumns(days, unit, label) {
   if (!days.length) return "";
   const [w, h, top, bottom] = [720, 180, 26, 30];
   const plot = h - top - bottom;
@@ -129,25 +138,33 @@ export function viewColumns(days) {
   const cols = days
     .map((d, i) => {
       const bh = Math.max(2, (d.count / max) * plot);
-      return `<rect class="${d === busiest ? "col col--latest" : "col"}" x="${(i * slot + (slot - bw) / 2).toFixed(1)}" y="${(top + plot - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3"><title>${html(short(d.date))}: ${NUM.format(d.count)} views, ${NUM.format(d.uniques)} visitors</title></rect>`;
+      return `<rect class="${d === busiest ? "col col--latest" : "col"}" x="${(i * slot + (slot - bw) / 2).toFixed(1)}" y="${(top + plot - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3"><title>${html(short(d.date))}: ${NUM.format(d.count)} ${unit}${d.uniques === undefined ? "" : `, ${NUM.format(d.uniques)} visitors`}</title></rect>`;
     })
     .join("");
   const axis = [
     `<line class="chart__base" x1="0" x2="${w}" y1="${top + plot}" y2="${top + plot}"/>`,
-    text(0, 14, `Busiest day: ${NUM.format(busiest.count)} views on ${short(busiest.date)}`),
+    text(0, 14, `Busiest day: ${NUM.format(busiest.count)} ${unit} on ${short(busiest.date)}`),
     text(0, h - 8, short(days[0].date)),
     text(w, h - 8, short(days.at(-1).date), "end"),
   ].join("");
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Repository views per day">${axis}${cols}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${html(label)}">${axis}${cols}</svg>`;
 }
 
 /** Referring sites as labeled bars. */
 export function referrerBars(referrers) {
-  const max = Math.max(1, ...referrers.map((r) => r.count));
-  return `<ul class="kinds kinds--wide" aria-label="Views by referring site, last 14 days">${referrers
+  return bars(
+    referrers.map((r) => ({ name: r.site, value: r.count })),
+    "Views by referring site, last 14 days",
+  );
+}
+
+/** Labeled bars ({ name, value }), longest for the largest value. */
+export function bars(rows, label) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return `<ul class="kinds kinds--wide" aria-label="${html(label)}">${rows
     .map(
       (r) =>
-        `<li><span class="kind__name" title="${html(r.site)}">${html(r.site)}</span><span class="kind__track" aria-hidden="true"><span class="kind__fill" style="width:${((r.count / max) * 100).toFixed(1)}%"></span></span><span class="kind__value num">${NUM.format(r.count)}</span></li>`,
+        `<li><span class="kind__name" title="${html(r.name)}">${html(r.name)}</span><span class="kind__track" aria-hidden="true"><span class="kind__fill" style="width:${((r.value / max) * 100).toFixed(1)}%"></span></span><span class="kind__value num">${NUM.format(r.value)}</span></li>`,
     )
     .join("")}</ul>`;
 }

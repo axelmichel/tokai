@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isBrowserPreview } from "./usage";
 
-/** Settings → Tray and startup (issue #41). Rust owns both; this only asks and sets. */
+/** Settings → Essentials (the icon, Start at login; issue #41). Rust owns both; this only asks and sets. */
 export type TraySettings = {
   /** Show Tokai's tray / menu-bar icon (on by default). */
   showIcon: boolean;

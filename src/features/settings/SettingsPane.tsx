@@ -1,26 +1,47 @@
-import { For } from "solid-js";
-import InfoTip from "../../components/InfoTip";
-import { readability } from "../../lib/backdrop";
+import { type Accessor, createMemo, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { t } from "../../lib/i18n";
 import type { Layout } from "../../lib/layout";
-import { effectiveOpacity } from "../../lib/readability";
-import { type Appearance, MIN_OPACITY, WHOLE_WINDOW_OPACITY } from "../../lib/theme";
+import type { Appearance } from "../../lib/theme";
+import AppearanceSection from "./AppearanceSection";
 import ClaudeAccountsSection from "./ClaudeAccountsSection";
 import ConsoleSpendSection from "./ConsoleSpendSection";
+import DataSection from "./DataSection";
+import EssentialsSection from "./EssentialsSection";
 import LayoutSection from "./LayoutSection";
 import NotificationsSection from "./NotificationsSection";
-import ThemePicker from "./ThemePicker";
-import TraySection from "./TraySection";
+import { CountsContext, QueryContext } from "./Setting";
+import SettingsHead from "./SettingsHead";
+import { queryWords } from "./search";
+import TrayRingsSection from "./TrayRingsSection";
+import { reloadTraySettings } from "./trayStore";
 import UpdatesSection from "./UpdatesSection";
+import "../../styles/settings.css";
 
 type RefreshOption = { ms: number; label: string };
 
-function cacheFolder(): string {
-  const ua = navigator.userAgent;
-  if (/Mac/i.test(ua)) return "~/Library/Caches/tokai";
-  if (/Win/i.test(ua)) return "%LOCALAPPDATA%\\tokai";
-  return "~/.cache/tokai";
-}
+/** The sections in the order they show, most-used first: the links at the top follow it. */
+const SECTIONS = [
+  "essentials",
+  "notifications",
+  "appearance",
+  "rings",
+  "layout",
+  "accounts",
+  "console",
+  "updates",
+  "data",
+] as const;
 
+/** A key typed into a field is the field's, not a shortcut. */
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+/**
+ * Analytics → Settings. A search field and a link per section stay at the top; the
+ * sections follow, the ones most people change first. A search keeps the rows whose
+ * name, description, synonyms or section match every word, and the links show how
+ * many each section kept. Ctrl+F (⌘F) or / jumps to the search; Escape clears it.
+ */
 export default function SettingsPane(props: {
   themeId: string;
   onThemeChange: (themeId: string) => void;
@@ -32,177 +53,120 @@ export default function SettingsPane(props: {
   layout: Layout;
   onLayoutChange: (next: Layout) => void;
 }) {
-  const percent = () => Math.round(props.appearance.opacity * 100);
-  const readableHint = () => {
-    const a = props.appearance;
-    if (!a.readable) return "Off: Tokai uses exactly the opacity above.";
-    const info = readability();
-    if (!a.translucent || !info) return "Raises opacity when the desktop behind Tokai would wash the text out.";
-    const now = Math.round(effectiveOpacity(a, info.floor) * 100);
-    const least = `at least ${Math.round(info.floor * 100)}% (now ${now}%)`;
-    if (info.fromDesktop) return `Follows the desktop around Tokai: opacity stays ${least}.`;
-    if (!info.supported)
-      return `This desktop does not let Tokai see what is behind it, so opacity stays ${least}, readable on any background.`;
-    return `Opacity stays ${least} until Tokai can read the desktop.`;
-  };
+  const [query, setQuery] = createSignal("");
+  const words = createMemo(() => queryWords(query()));
+  const [counts, setCounts] = createSignal<Record<string, Accessor<number>>>({});
+  const count = (id: string) => counts()[id]?.() ?? 0;
+  const total = () => SECTIONS.reduce((n, id) => n + count(id), 0);
+  const [active, setActive] = createSignal<string>(SECTIONS[0]);
+  let pane: HTMLDivElement | undefined;
+  let head: HTMLDivElement | undefined;
+  let search: HTMLInputElement | undefined;
+
+  const scroller = () => pane?.closest(".analytics__main") as HTMLElement | null;
+
+  /** The section whose top has passed under the bar, or the last one at the very bottom. */
+  function spy() {
+    const box = scroller();
+    if (!box || !head) return;
+    const line = box.getBoundingClientRect().top + head.offsetHeight + 24;
+    const shown = SECTIONS.filter((id) => count(id) > 0);
+    const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    let current: string = shown[0] ?? SECTIONS[0];
+    for (const id of shown) {
+      const el = document.getElementById(`settings-${id}`);
+      if (el && el.getBoundingClientRect().top <= line) current = id;
+    }
+    setActive(atEnd && shown.length ? shown[shown.length - 1] : current);
+  }
+
+  function jump(id: string) {
+    document.getElementById(`settings-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    setActive(id);
+  }
+
+  function find(text: string) {
+    setQuery(text);
+    const box = scroller();
+    if (box) box.scrollTop = 0;
+  }
+
+  onMount(() => {
+    reloadTraySettings();
+    const box = scroller();
+    box?.addEventListener("scroll", spy, { passive: true });
+    const onKey = (e: KeyboardEvent) => {
+      const findKey = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "f";
+      if (findKey || (e.key === "/" && !typing(e.target))) {
+        e.preventDefault();
+        search?.focus();
+        search?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    onCleanup(() => {
+      box?.removeEventListener("scroll", spy);
+      window.removeEventListener("keydown", onKey);
+    });
+  });
 
   return (
-    <div class="settings-pane">
-      <h1 class="analytics__title">Settings</h1>
-      <p class="analytics__subtitle">Saved on this computer. Changes apply to the panel and this window right away.</p>
+    <QueryContext.Provider value={words}>
+      <CountsContext.Provider value={(id, n) => setCounts((all) => ({ ...all, [id]: n }))}>
+        <div class="settings-pane" ref={pane}>
+          <SettingsHead
+            sections={SECTIONS.map((id) => ({ id, title: t(`set.title.${id}`) }))}
+            query={query()}
+            onQuery={find}
+            searching={words().length > 0}
+            count={count}
+            active={active()}
+            onJump={jump}
+            headRef={(el) => {
+              head = el;
+            }}
+            searchRef={(el) => {
+              search = el;
+            }}
+          />
 
-      <section class="card settings-section">
-        <h2 class="card__title">Appearance</h2>
+          <Show when={words().length > 0 && total() === 0}>
+            <div class="card settings-empty" role="status">
+              <p>{t("set.noMatch", { query: query().trim() })}</p>
+              <p class="setting__hint">
+                {t("set.try")}{" "}
+                <For each={[t("set.try.tray"), t("set.try.alerts"), t("set.try.theme")]}>
+                  {(word) => (
+                    <button type="button" class="settings-empty__try" onClick={() => find(word)}>
+                      {word}
+                    </button>
+                  )}
+                </For>
+                .
+              </p>
+            </div>
+          </Show>
 
-        <div class="setting">
-          <div class="setting__text">
-            <span class="setting__label">Theme</span>
-            <span class="setting__hint">Chart colors stay readable on every theme.</span>
-          </div>
+          <EssentialsSection
+            refreshMs={props.refreshMs}
+            refreshOptions={props.refreshOptions}
+            onRefreshInterval={props.onRefreshInterval}
+          />
+          <NotificationsSection />
+          <AppearanceSection
+            themeId={props.themeId}
+            onThemeChange={props.onThemeChange}
+            appearance={props.appearance}
+            onAppearanceChange={props.onAppearanceChange}
+          />
+          <TrayRingsSection />
+          <LayoutSection layout={props.layout} onLayoutChange={props.onLayoutChange} />
+          <ClaudeAccountsSection />
+          <ConsoleSpendSection />
+          <UpdatesSection />
+          <DataSection />
         </div>
-        <ThemePicker value={props.themeId} onChange={props.onThemeChange} />
-
-        <div class="setting setting--divided">
-          <div class="setting__text">
-            <span class="setting__label" id="translucent-label">
-              Translucent window
-              <InfoTip
-                text={
-                  WHOLE_WINDOW_OPACITY
-                    ? "See your desktop through Tokai. On Linux the window manager fades the whole window, text included, because Linux WebKit cannot draw see-through backgrounds reliably. Needs a compositing desktop (GNOME and KDE both are)."
-                    : "See your desktop through Tokai. Backgrounds turn see-through while text stays solid."
-                }
-                label="About translucency"
-              />
-            </span>
-            <span class="setting__hint">
-              {WHOLE_WINDOW_OPACITY
-                ? "On Linux the whole window fades, text included."
-                : "Backgrounds turn see-through; text stays solid."}
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            class={`switch${props.appearance.translucent ? " is-on" : ""}`}
-            aria-checked={props.appearance.translucent}
-            aria-labelledby="translucent-label"
-            onClick={() =>
-              props.onAppearanceChange({ ...props.appearance, translucent: !props.appearance.translucent })
-            }
-          >
-            <span class="switch__knob" />
-          </button>
-        </div>
-
-        <div class={`setting${props.appearance.translucent ? "" : " is-disabled"}`}>
-          <div class="setting__text">
-            <label class="setting__label" for="opacity-range">
-              Opacity
-            </label>
-            <span class="setting__hint">Lower is more see-through.</span>
-          </div>
-          <div class="setting__range">
-            <input
-              id="opacity-range"
-              type="range"
-              min={Math.round(MIN_OPACITY * 100)}
-              max="100"
-              step="5"
-              value={percent()}
-              disabled={!props.appearance.translucent}
-              onInput={(e) =>
-                props.onAppearanceChange({
-                  ...props.appearance,
-                  opacity: Number(e.currentTarget.value) / 100,
-                })
-              }
-            />
-            <span class="setting__value">{percent()}%</span>
-          </div>
-        </div>
-
-        <div class={`setting${props.appearance.translucent ? "" : " is-disabled"}`}>
-          <div class="setting__text">
-            <span class="setting__label" id="readable-label">
-              Keep text readable
-            </span>
-            <span class="setting__hint" aria-live="polite">
-              {readableHint()}
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            class={`switch${props.appearance.readable ? " is-on" : ""}`}
-            aria-checked={props.appearance.readable}
-            aria-labelledby="readable-label"
-            disabled={!props.appearance.translucent}
-            onClick={() => props.onAppearanceChange({ ...props.appearance, readable: !props.appearance.readable })}
-          >
-            <span class="switch__knob" />
-          </button>
-        </div>
-      </section>
-
-      <section class="card settings-section">
-        <h2 class="card__title">Refresh</h2>
-        <div class="setting">
-          <div class="setting__text">
-            <label class="setting__label" for="refresh-every">
-              Read usage every
-            </label>
-            <span class="setting__hint">
-              Limits for all tools. Claude's live usage is read at most every 3 minutes, whatever this says.
-            </span>
-          </div>
-          <select
-            id="refresh-every"
-            class="theme-picker__select"
-            value={String(props.refreshMs)}
-            onChange={(e) => props.onRefreshInterval(Number(e.currentTarget.value))}
-          >
-            <For each={props.refreshOptions}>{(o) => <option value={o.ms}>{o.label}</option>}</For>
-          </select>
-        </div>
-        <div class="setting">
-          <div class="setting__text">
-            <span class="setting__label">Token history</span>
-            <span class="setting__hint">Read when Analytics opens, then every 5 minutes while it stays open.</span>
-          </div>
-        </div>
-      </section>
-
-      <LayoutSection layout={props.layout} onLayoutChange={props.onLayoutChange} />
-
-      <TraySection />
-
-      <NotificationsSection />
-
-      <ClaudeAccountsSection />
-      <ConsoleSpendSection />
-
-      <UpdatesSection />
-
-      <section class="card settings-section">
-        <h2 class="card__title">Your data</h2>
-        <ul class="settings-facts">
-          <li>
-            Tokai reads each tool's sign-in read-only. It never changes, refreshes or stores another tool's tokens. The
-            only key it keeps is a Console Admin key you paste under Claude Console spend, in a file only you can read.
-          </li>
-          <li>
-            Logs on this computer are read in place. Nothing is uploaded; the only requests are to each tool's own usage
-            service, plus the public reset feed at agentresets.com when its alerts are on, your ntfy or Telegram channel
-            when you switch one on, Anthropic's Cost Analytics when you save a Console Admin key, and GitHub for Tokai's
-            own updates and release notes (Settings → Updates).
-          </li>
-          <li>
-            Its own cache (the last live Claude reading and the token-history index) is in <code>{cacheFolder()}</code>.
-            Deleting that folder is safe; Tokai rebuilds it.
-          </li>
-        </ul>
-      </section>
-    </div>
+      </CountsContext.Provider>
+    </QueryContext.Provider>
   );
 }

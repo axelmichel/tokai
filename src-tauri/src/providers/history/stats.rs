@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::leaks::Leaks;
 use super::sessions::ACTIVE_SECS;
+use super::work::Work;
 use super::{Tokens, BUCKET_SECS};
 
 /// Token Furnace's compaction targets; `sessionFlags.ts` holds the same numbers.
@@ -47,6 +48,8 @@ pub(crate) struct SessionStats {
     pub leaks: Leaks,
     /// Codex prompts counted from response items, used when it logged no prompt events.
     pub items: Leaks,
+    /// When the agent was working (`work.rs`).
+    pub work: Work,
 }
 
 impl SessionStats {
@@ -80,6 +83,7 @@ impl SessionStats {
 
     pub(super) fn forget_before(&mut self, since: i64) {
         self.slots.retain(|s| *s >= since);
+        self.work.forget_before(since);
     }
 }
 

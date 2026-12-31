@@ -35,6 +35,10 @@ use crate::providers::history::sessions::ActiveSession;
 use crate::providers::history::HourBucket;
 use crate::providers::reset_feed::{self, Feed};
 use crate::providers::{ProviderStatus, ProviderUsage, UsageLimit, UsageSnapshot};
+use crate::text::t;
+
+mod words;
+use words::{limit_name, span};
 
 /// A window counts as rolled over when its reset time moves forward by more
 /// than this, or, for a window with no reset time, when usage falls by at
@@ -222,8 +226,8 @@ fn evaluate_limit(
         if st.peak >= threshold {
             alerts.push(Alert {
                 kind: AlertKind::WindowReset,
-                title: format!("{name} reset — {used}% used"),
-                body: format!("Next reset in {}.", reset_text(&limit.resets_in)),
+                title: t("alert.windowReset", &[("limit", &name), ("percent", &used)]),
+                body: words::next_reset_in(&limit.resets_in),
             });
         }
         st.peak = 0;
@@ -241,12 +245,15 @@ fn evaluate_limit(
         st.fired.extend(&crossed);
         alerts.push(Alert {
             kind: AlertKind::Limit,
-            title: if top == 100 {
-                format!("{name} reached ({used}%)")
-            } else {
-                format!("{name} at {used}%")
-            },
-            body: format!("Resets in {}.", reset_text(&limit.resets_in)),
+            title: t(
+                if top == 100 {
+                    "alert.limitReached"
+                } else {
+                    "alert.limitAt"
+                },
+                &[("limit", &name), ("percent", &used)],
+            ),
+            body: words::resets_in(&limit.resets_in),
         });
     }
 }
@@ -277,8 +284,8 @@ fn evaluate_grants(
         if !known && left > 0 {
             alerts.push(Alert {
                 kind: AlertKind::NewBankedReset,
-                title: format!("{} limit reset available", provider.name),
-                body: format!("{} — expires in {}.", grant.title, span(left)),
+                title: t("alert.newReset", &[("tool", &provider.name)]),
+                body: words::grant(&grant.title, left),
             });
         }
         if !st.reminded
@@ -290,8 +297,8 @@ fn evaluate_grants(
             st.reminded = true;
             alerts.push(Alert {
                 kind: AlertKind::BankedExpiry,
-                title: format!("{} limit reset expires soon", provider.name),
-                body: format!("{} — expires in {}.", grant.title, span(left)),
+                title: t("alert.resetExpires", &[("tool", &provider.name)]),
+                body: words::grant(&grant.title, left),
             });
         }
     }
@@ -381,22 +388,13 @@ pub(crate) fn spikes(
             }
             let key = format!("{}|{}", session.source, session.id);
             if !state.contains(&key) && !seed {
-                let title = if session.title.trim().is_empty() {
-                    "Untitled session"
-                } else {
-                    session.title.as_str()
-                };
-                let place = if session.project.is_empty() {
-                    String::new()
-                } else {
-                    format!(" in {}", session.project)
-                };
                 alerts.push(Alert {
                     kind: AlertKind::SessionSpike,
-                    title: format!("{} burn spike: {title}", provider.name),
-                    body: format!(
-                        "This session{place} burns about {rate:.1}% of the {} per hour, {:.1}× the pace that lasts to the reset. Pause or finish it.",
-                        limit_name(&provider.name, &limit.label),
+                    title: words::spike(&provider.name, &session.title),
+                    body: words::spike_body(
+                        &session.project,
+                        &limit_name(&provider.name, &limit.label),
+                        rate,
                         rate / ideal,
                     ),
                 });
@@ -445,21 +443,21 @@ pub(crate) fn feed_alerts(
                 .at()
                 .is_some_and(|at| at <= now + 3_600 && now - at <= ANNOUNCE_MAX_AGE_SECS);
             if state.seeded && recent && !state.seen.contains(&key) {
-                let what = if event.banked {
-                    "banked reset"
+                let title = if event.banked {
+                    "alert.bankedAnnounced"
                 } else {
-                    "limit reset"
+                    "alert.resetAnnounced"
                 };
                 let mut body: String = event.summary.chars().take(SUMMARY_CHARS).collect();
                 if event.summary.chars().count() > SUMMARY_CHARS {
                     body.push('…');
                 }
                 if body.is_empty() {
-                    body = format!("Announced {}.", event.date);
+                    body = t("alert.announcedOn", &[("date", &event.date)]);
                 }
                 alerts.push(Alert {
                     kind: AlertKind::FeedAnnouncement,
-                    title: format!("{} {what} announced", product.name),
+                    title: t(title, &[("tool", &product.name)]),
                     body,
                 });
             }
@@ -472,8 +470,11 @@ pub(crate) fn feed_alerts(
             if state.reminded.insert(format!("{}|{at}", product.id)) {
                 alerts.push(Alert {
                     kind: AlertKind::FeedUpcoming,
-                    title: format!("{} reset in {}", product.name, span(at - now)),
-                    body: "Announced by the vendor. Usage until then still counts.".into(),
+                    title: t(
+                        "alert.upcoming",
+                        &[("tool", &product.name), ("time", &span(at - now))],
+                    ),
+                    body: t("alert.upcomingBody", &[]),
                 });
             }
         }
@@ -494,33 +495,6 @@ pub(crate) fn feed_alerts(
             }
     });
     alerts
-}
-
-/// "Codex weekly limit", "Claude current session limit".
-fn limit_name(provider: &str, label: &str) -> String {
-    let label = label.to_lowercase();
-    let suffix = if label.ends_with("limit") {
-        ""
-    } else {
-        " limit"
-    };
-    format!("{provider} {label}{suffix}")
-}
-
-fn reset_text(resets_in: &str) -> &str {
-    match resets_in.trim() {
-        "" | "n/a" => "an unknown time",
-        text => text,
-    }
-}
-
-fn span(secs: i64) -> String {
-    let (d, h, m) = (secs / 86_400, secs % 86_400 / 3_600, secs % 3_600 / 60);
-    match (d, h) {
-        (0, 0) => format!("{}m", m.max(1)),
-        (0, _) => format!("{h}h {m}m"),
-        _ => format!("{d}d {h}h"),
-    }
 }
 
 // ---- thin side: files, OS notifications -----------------------------------
@@ -754,9 +728,11 @@ pub(crate) mod tests {
             info: vec![],
             fetched_at: None,
             status: ProviderStatus::Connected,
+            offline: false,
             resets,
         };
         UsageSnapshot {
+            checks: Default::default(),
             pending: vec![],
             updated_at: String::new(),
             account: AccountInfo {
@@ -1101,6 +1077,7 @@ pub(crate) mod tests {
             last_at: NOW,
             hour_tokens,
             context_tokens: 0,
+            speed: Default::default(),
             leaks: Default::default(),
             agents: Default::default(),
         }

@@ -1,3 +1,5 @@
+import type { AccountLabel, AccountTag, CheckAccount, ClaudeAccountView } from "./accounts";
+
 export type Confidence = "high" | "medium" | "low" | "unavailable";
 
 export type SourceId = "all" | "claude" | "codex" | "cursor" | "opencode" | "agy";
@@ -32,10 +34,8 @@ export type ResetGrant = {
 };
 
 /** Tokens one model used in one 15-minute slot (`SLOT` in history.ts), measured from the tool's own records. */
-export type HourBucket = {
+export type HourBucket = AccountTag & {
   source: Exclude<SourceId, "all">;
-  /** Claude Code: the account's folder key; missing for the default account and other tools. */
-  account?: string;
   model: string;
   /** Start of the 15-minute slot, unix seconds (the name predates slots). */
   hour: number;
@@ -45,13 +45,14 @@ export type HourBucket = {
   cacheWrite: number;
   requests: number;
   cents: number;
+  /** Output tokens of timed turns and their time in ms (Claude Code, Codex, OpenCode): their ratio is tokens per second. */
+  timedOutput?: number;
+  timedMs?: number;
 };
 
 /** A session with activity in the last half hour, read from the tail of its transcript. */
-export type ActiveSession = {
+export type ActiveSession = AccountTag & {
   source: Exclude<SourceId, "all">;
-  /** Claude Code: the account's folder key; missing for the default account and other tools. */
-  account?: string;
   id: string;
   /** The session's own name or the start of its first prompt (80 characters at most). */
   title: string;
@@ -61,10 +62,20 @@ export type ActiveSession = {
   /** First and last event, unix seconds. */
   startedAt: number;
   lastAt: number;
-  /** Fresh tokens (input, output, cache writes) of the last hour. */
+  /** Fresh tokens (input, output, cache writes) of the last hour, a Claude session's subagents included. */
   hourTokens: number;
   /** Input and cache tokens of the last turn: how full the context is. */
   contextTokens: number;
+  /** Speed of the newest timed turn (`speed.rs`): output tokens per second, end to end. Absent where no turn is timed. */
+  lastTurnTokS?: number;
+  lastTurnOutput?: number;
+  lastTurnMs?: number;
+  /** When that turn ended, unix seconds. */
+  lastTurnAt?: number;
+  /** All timed output over all timed time, in the part of the log read. */
+  recentTokS?: number;
+  /** Fresh tokens per minute over the last 5 minutes, counted as `hourTokens` is. */
+  burnPerMin?: number;
   /** Leak counts over the recent part of the transcript (OpenCode and Antigravity report 0). */
   reads: number;
   wakeups: number;
@@ -89,6 +100,12 @@ export type Subagent = {
 
 /** Claude Code and Codex sessions active in one slot (30 minutes after each turn). */
 export type ActivitySlot = { slot: number; sessions: number };
+
+/** Start and end, unix seconds. */
+export type Span = [number, number];
+
+/** When one tool's agents were working (`work.rs`, issue 167): ascending, never overlapping. */
+export type ToolWork = { source: Exclude<SourceId, "all">; spans: Span[] };
 
 /** A past session over at least one leak threshold. */
 export type LeakSession = {
@@ -117,12 +134,34 @@ export type HistorySource = {
   readAt?: number;
 };
 
+/** One finished local day of one tool and model, from Tokai's daily totals. */
+export type DayTotals = Pick<
+  HourBucket,
+  "source" | "model" | "input" | "output" | "cacheRead" | "cacheWrite" | "requests" | "timedOutput" | "timedMs"
+> & {
+  /** "2026-12-19" */
+  day: string;
+  cents?: number;
+};
+
+/** One finished window of one limit, as last read before its reset (`reset_log.rs`, issue 168). */
+export type ResetWindow = {
+  source: Exclude<SourceId, "all">;
+  label: string;
+  resetsAt: number;
+  windowSecs: number;
+  usedPercent: number;
+  /** When that percentage was read. */
+  seenAt: number;
+};
+
 export type UsageHistory = {
   buckets: HourBucket[];
   sources: HistorySource[];
   readAt: number;
-  /** The next three are missing from a history an older Tokai saved. */
+  /** The next four are missing from a history an older Tokai saved. */
   activity?: ActivitySlot[];
+  work?: ToolWork[];
   /** Sessions over a leak threshold, largest weight first. */
   leaks?: LeakSession[];
   /** Weighted tokens of every session in range. */
@@ -151,6 +190,8 @@ export type ProviderUsage = {
   fetchedAt?: number | null;
   /** not_set_up: not installed or not signed in. error: set up, but this read failed. */
   status?: ProviderStatus;
+  /** The tool's service was not reached or did not answer in time (no network yet): not a problem to report (issues 145, 156). */
+  offline?: boolean;
   /** Limit resets that can be spent, each with its expiry. */
   resets?: ResetGrant[];
 };
@@ -216,24 +257,25 @@ export type HeatDay = {
   intensity: number;
 };
 
-/** One Claude account (one Claude Code config folder): what its tab shows. */
-export type ClaudeAccountView = {
-  /** The `ProviderUsage.id` of its entry. */
-  provider: string;
-  /** "" for the default folder, else its key (as on history buckets and sessions). */
-  key: string;
-  /** The folder's name, or the user's name for it. */
-  label: string;
-  /** The config folder, home shown as `~`. */
-  folder: string;
-  account: AccountInfo;
-  kpis: PanelKpis;
-  models: ModelUsage[];
-};
+/** What one place a tool keeps its sign-in held at the last read. */
+export type CheckState =
+  | "used"
+  | "ready"
+  | "expired"
+  | "signed_out"
+  | "unreadable"
+  | "skipped"
+  | "present"
+  | "not_found";
+
+/** One place Tokai looked for a tool's sign-in (Analytics → Sources, problem reports). */
+export type SignInCheck = { place: string; state: CheckState };
 
 export type UsageSnapshot = {
   /** Ids of the providers still being collected (a partial snapshot during a refresh). */
   pending?: string[];
+  /** Per tool, the places its sign-in was looked for at the last read. */
+  checks?: Partial<Record<Exclude<SourceId, "all">, SignInCheck[]>>;
   updatedAt: string;
   /** The first Claude account's; each account's own is in `claudeAccounts`. */
   account: AccountInfo;
@@ -269,7 +311,7 @@ export type AnalyticsTab = "analytics" | "checkup" | "sources" | "settings";
 export type AnalyticsSection = "usage" | "live" | "models" | "limits";
 
 /** One setting judged against its target (Rust `checkup::Check`). */
-export type ConfigCheck = {
+export type ConfigCheck = CheckAccount & {
   id: string;
   tool: "claude" | "codex";
   name: string;
@@ -282,46 +324,19 @@ export type ConfigCheck = {
   repair: string | null;
   /** The file it read, home shown as `~` (empty for the memory summary row). */
   file: string;
-  /** Claude Code: the folder's key; missing for the default folder. */
-  account?: string;
-  /** Claude Code with several folders: which one. */
-  accountLabel?: string;
 };
 
 /** A repair Auto Fix can apply now. */
-export type ConfigRepair = {
-  id: string;
-  tool: "claude" | "codex";
-  label: string;
-  detail: string;
-  /** Claude Code with several folders: which one it writes. */
-  accountLabel?: string;
-};
+export type ConfigRepair = AccountLabel & { id: string; tool: "claude" | "codex"; label: string; detail: string };
 
-/** A Claude Code folder as Settings lists it (Rust `claude::folders::FolderRow`). */
-export type ClaudeFolderRow = {
-  /** Home shown as `~`: the key in the saved settings. */
-  path: string;
-  label: string;
-  /** The user's own name for it, or "". */
-  name: string;
-  hidden: boolean;
-  /** Added in Settings rather than found. */
-  added: boolean;
-  isDefault: boolean;
-  /** Signed in to the same account as this folder (its label): its tokens count there. */
-  sameAs: string | null;
-};
-
-/** What Settings saves for Claude Code folders (Rust `claude::folders::ClaudeFolders`). */
-export type ClaudeFolderPrefs = { extra: string[]; hidden: string[]; names: Record<string, string> };
+/** A settings file that could not be read, and whose it is. */
+export type CheckupError = { tool: "claude" | "codex"; text: string };
 
 export type Checkup = {
   checks: ConfigCheck[];
   /** Repairs that would change a file now. */
   repairs: ConfigRepair[];
-  /** A settings file that could not be read. */
-  errors: string[];
+  errors: CheckupError[];
 };
 
 /** What Auto Fix wrote. */

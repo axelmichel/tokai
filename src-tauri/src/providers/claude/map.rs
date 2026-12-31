@@ -236,7 +236,7 @@ fn claude_provider(plan: String, limits: Vec<UsageLimit>, info: Vec<InfoRow>) ->
         fetched_at: None,
         status: crate::providers::ProviderStatus::Connected,
         confidence: Confidence::High,
-        resets: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -423,7 +423,7 @@ fn map_extra(extra: Option<&ExtraCredits>) -> ExtraView {
     };
     let raw_pct = extra
         .utilization
-        .unwrap_or_else(|| (extra.used_credits / limit) * 100.0);
+        .unwrap_or((extra.used_credits / limit) * 100.0);
     ExtraView {
         // Spend can pass the cap; below it, 100 is never shown early.
         percent: Some(if raw_pct < 100.0 {

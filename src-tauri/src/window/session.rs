@@ -34,15 +34,33 @@ pub(crate) fn panel_visited() {
     PANEL_VISITED.store(true, Ordering::SeqCst);
 }
 
+/// The panel on screen is the one shown at launch, not one the user asked for.
+static SHOWN_AT_LAUNCH: AtomicBool = AtomicBool::new(false);
+
 /// The panel was just shown: not visited yet, and Hyprland's bars read again
-/// (they may have changed; the delayed placements pick the answer up).
+/// (they may have changed; the delayed placements pick the answer up). Any
+/// show after the launch one is the user's.
 pub(super) fn panel_shown() {
     PANEL_VISITED.store(false, Ordering::SeqCst);
+    SHOWN_AT_LAUNCH.store(false, Ordering::SeqCst);
     super::hypr::refresh();
 }
 
-/// Focus loss must not fold the panel yet: focus follows the mouse here and
-/// the pointer has not reached the panel since it showed (#95).
+/// The panel shown when Tokai starts: it folds on focus loss only after the
+/// pointer has been over it, so a window manager or desktop that starts after
+/// Tokai and takes focus does not fold it unseen.
+pub(crate) fn show_panel_at_launch(app: &tauri::AppHandle) {
+    let _ = super::show_panel(app);
+    SHOWN_AT_LAUNCH.store(true, Ordering::SeqCst);
+}
+
+/// Focus loss must not fold the panel yet (`rules::waits_for_visit`): the
+/// pointer has not reached it since it showed, and focus follows the mouse
+/// here (#95) or the panel is the launch one.
 pub(super) fn waiting_for_visit() -> bool {
-    compositor() == Compositor::Bare && !PANEL_VISITED.load(Ordering::SeqCst)
+    super::rules::waits_for_visit(
+        compositor(),
+        SHOWN_AT_LAUNCH.load(Ordering::SeqCst),
+        PANEL_VISITED.load(Ordering::SeqCst),
+    )
 }

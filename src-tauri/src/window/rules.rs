@@ -60,6 +60,8 @@ pub(super) enum Place {
     Panel,
     /// Centered on the primary monitor.
     Analytics,
+    /// Analytics where it was left (#176): its top-left corner, physical px.
+    AnalyticsAt { x: i32, y: i32 },
     /// A dragged panel: its top-left corner at (`x`, `top`), physical px.
     Kept { x: i32, top: i32 },
 }
@@ -67,7 +69,7 @@ pub(super) enum Place {
 impl Place {
     pub(super) fn name(self) -> &'static str {
         match self {
-            Place::Analytics => "analytics",
+            Place::Analytics | Place::AnalyticsAt { .. } => "analytics",
             Place::Panel | Place::Kept { .. } => "panel",
         }
     }
@@ -79,23 +81,23 @@ pub(super) fn clamp_into(start: i32, len: u32, lo: i32, span: u32) -> i32 {
     start.min(lo + span as i32 - len as i32).max(lo)
 }
 
+/// How many square pixels two areas share.
+pub(super) fn overlap_area(a: Rect, b: Rect) -> i64 {
+    let shared = |a0: i32, al: u32, b0: i32, bl: u32| {
+        i64::from((a0 + al as i32).min(b0 + bl as i32) - a0.max(b0)).max(0)
+    };
+    shared(a.0, a.2, b.0, b.2) * shared(a.1, a.3, b.1, b.3)
+}
+
 /// The screen (x, y, w, h) that holds most of the window, or None when the
 /// window is on none of them (its monitor was unplugged).
 pub(super) fn best_overlap(
     win: (i32, i32, u32, u32),
     screens: &[(i32, i32, u32, u32)],
 ) -> Option<(i32, i32, u32, u32)> {
-    let overlap = |a0: i32, al: u32, b0: i32, bl: u32| {
-        i64::from((a0 + al as i32).min(b0 + bl as i32) - a0.max(b0)).max(0)
-    };
     screens
         .iter()
-        .map(|&s| {
-            (
-                overlap(win.0, win.2, s.0, s.2) * overlap(win.1, win.3, s.1, s.3),
-                s,
-            )
-        })
+        .map(|&s| (overlap_area(win, s), s))
         .filter(|&(area, _)| area > 0)
         .max_by_key(|&(area, _)| area)
         .map(|(_, s)| s)
@@ -122,9 +124,10 @@ pub(super) enum FocusAction {
     Hide,
     /// Focus left during the show grace period (map/show flickers focus).
     GraceIgnored,
-    /// Focus left before the pointer ever reached the panel, on a compositor
-    /// where focus follows the mouse (#95): crossing other windows on the way
-    /// must not fold it.
+    /// Focus left before the pointer ever reached the panel (`waits_for_visit`):
+    /// on a compositor where focus follows the mouse (#95), crossing other
+    /// windows on the way must not fold it; at launch, a window manager taking
+    /// focus must not fold a panel nobody has seen.
     NotVisited,
 }
 
@@ -217,6 +220,19 @@ pub(super) fn compositor(wayland_session: bool, current_desktop: Option<&str>) -
     }
 }
 
+/// Focus loss waits until the pointer has been over the panel: always on a
+/// `Bare` compositor (focus follows the mouse, #95), and on any desktop for the
+/// panel shown at launch. Nobody asked for that one, so a window manager or
+/// desktop that starts after Tokai and takes focus must not fold it unseen
+/// (without a tray it would only minimize).
+pub(super) fn waits_for_visit(
+    compositor: Compositor,
+    shown_at_launch: bool,
+    visited: bool,
+) -> bool {
+    !visited && (compositor == Compositor::Bare || shown_at_launch)
+}
+
 /// A monitor area in physical pixels: x, y, width, height.
 pub(super) type Rect = (i32, i32, u32, u32);
 
@@ -263,8 +279,8 @@ pub(super) fn panel_height_cap(height_px: u32, scale: f64) -> f64 {
 mod tests {
     use super::{
         best_overlap, bottom_right_target, clamp_into, compositor, focus_action, panel_height_cap,
-        panel_mode_height, rounded_rect_rows, show_route, usable_rect, Compositor, FocusAction,
-        ShowRoute, PANEL_HEIGHT,
+        panel_mode_height, rounded_rect_rows, show_route, usable_rect, waits_for_visit, Compositor,
+        FocusAction, ShowRoute, PANEL_HEIGHT,
     };
 
     #[test]
@@ -475,6 +491,25 @@ mod tests {
             focus_action(false, true, false, false, false, true),
             FocusAction::Nothing
         );
+    }
+
+    /// A window manager that starts after Tokai takes focus: the launch panel
+    /// stays until the pointer has been over it (AppImageHub's test, where
+    /// IceWM starts after the app and the panel minimized before the screenshot).
+    #[test]
+    fn launch_panel_waits_for_a_visit_on_any_desktop() {
+        use Compositor::{Bare, Full};
+        assert!(waits_for_visit(Full, true, false));
+        assert!(
+            !waits_for_visit(Full, true, true),
+            "after a visit it folds as usual"
+        );
+        // Shown by the user (shortcut, tray, second launch): folds at once on Full.
+        assert!(!waits_for_visit(Full, false, false));
+        // Bare compositors wait on every show, as before.
+        assert!(waits_for_visit(Bare, false, false));
+        assert!(waits_for_visit(Bare, true, false));
+        assert!(!waits_for_visit(Bare, false, true));
     }
 
     #[test]

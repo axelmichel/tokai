@@ -13,11 +13,14 @@ mod alerts;
 mod backdrop;
 mod checkup;
 mod commands;
+mod dashboards;
 mod mcp;
 mod omarchy_theme;
 mod pace;
 mod providers;
 mod push;
+mod reset_log;
+mod text;
 mod tray;
 mod update;
 mod window;
@@ -140,6 +143,12 @@ fn watch_main_window(app: &tauri::App) {
     let placed = std::sync::atomic::AtomicBool::new(false);
     window.on_window_event(move |event| {
         use tauri::WindowEvent;
+        if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+            window::window_changed(&app_for_focus);
+        }
+        if let WindowEvent::Resized(size) = event {
+            window::round_analytics(&window_for_event, *size);
+        }
         match event {
             WindowEvent::Focused(focused) => {
                 window::on_focus_changed(&app_for_focus, *focused);
@@ -170,7 +179,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if login_start && tray::tray_mode() {
         window::start_in_tray(app.handle());
     } else {
-        let _ = window::show_panel(app.handle());
+        window::show_panel_at_launch(app.handle());
     }
 
     watch_main_window(app);
@@ -227,22 +236,29 @@ pub fn run() {
             commands::set_tray_status,
             commands::set_tray_rings,
             commands::tray_tip,
+            commands::look::set_language,
             commands::place_tray_tip,
             commands::enter_panel_mode,
             commands::enter_analytics_mode,
+            commands::leave_analytics,
             commands::cancel_panel_snap,
             commands::reposition_panel,
             commands::fit_panel_height,
             commands::set_panel_pinned,
-            commands::set_panel_shape,
+            commands::look::set_panel_shape,
+            commands::look::set_analytics_corners,
             commands::panel_visited,
             commands::get_usage_snapshot,
             commands::get_usage_history,
+            commands::get_daily_totals,
+            commands::fill_daily_totals,
+            commands::delete_daily_totals,
+            commands::get_reset_log,
             commands::get_active_sessions,
             commands::get_checkup,
             commands::apply_repairs,
-            commands::set_window_opacity,
-            commands::sample_backdrop,
+            commands::look::set_window_opacity,
+            commands::look::sample_backdrop,
             commands::get_tray_settings,
             commands::set_tray_icon,
             commands::set_start_at_login,
@@ -260,7 +276,8 @@ pub fn run() {
             commands::update_install_kind,
             commands::get_omarchy_theme,
             commands::get_release_notes,
-            commands::open_release_page
+            commands::open_release_page,
+            commands::open_dashboard
         ])
         .setup(setup)
         .run(tauri::generate_context!());

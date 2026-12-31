@@ -2,7 +2,7 @@
  * Self-check for the Active agents flags. Run: `node src/lib/sessionFlags.check.ts`
  * (Node 22.18+ strips the types). Prints "session flag checks passed" or throws.
  */
-import { sessionFlags } from "./sessionFlags.ts";
+import { flagHint, sessionFlags } from "./sessionFlags.ts";
 import type { ActiveSession } from "./types.ts";
 
 function check(ok: boolean, what: string) {
@@ -54,10 +54,10 @@ check(
 
 // The tooltip names the numbers.
 const [ctx, age] = sessionFlags(session({ startedAt: now - 16 * 3600, contextTokens: 452_000 }), now);
-check(ctx.hint.includes("452k") && ctx.hint.includes("400k"), `context hint: ${ctx.hint}`);
-check(age.hint.includes("16h"), `age hint: ${age.hint}`);
+check(flagHint(ctx).includes("452k") && flagHint(ctx).includes("400k"), `context hint: ${flagHint(ctx)}`);
+check(flagHint(age).includes("16h"), `age hint: ${flagHint(age)}`);
 check(
-  sessionFlags(session({ startedAt: now - 16 * 3600 + 30 }), now)[0].hint.includes("16h"),
+  flagHint(sessionFlags(session({ startedAt: now - 16 * 3600 + 30 }), now)[0]).includes("16h"),
   "age rounds like the Age column",
 );
 

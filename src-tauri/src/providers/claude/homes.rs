@@ -117,10 +117,10 @@ impl ClaudeHome {
     /// How to sign this folder in, for a setup note.
     pub(crate) fn login_step(&self) -> String {
         if self.is_default() {
-            "claude /login".into()
+            "claude auth login".into()
         } else {
             format!(
-                "CLAUDE_CONFIG_DIR={} claude /login",
+                "CLAUDE_CONFIG_DIR={} claude auth login",
                 paths::shown(&self.dir)
             )
         }

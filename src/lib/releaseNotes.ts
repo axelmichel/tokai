@@ -37,6 +37,8 @@ export type ReleaseNotes = {
 export type PublishedRelease = { version: string; body: string; publishedAt: string | null; url: string };
 
 const REPO = "https://github.com/rsaz/tokai";
+/** How the thanks paragraph starts, in each language the notes come in. */
+const THANKS = /^(thanks?|thank you|obrigad[oa]s?|gracias)\b/i;
 const HEADING = /^##\s+What['’]s new in v?(\d[\w.-]*)\s*$/i;
 
 function kindOf(title: string): SectionKind {
@@ -101,7 +103,7 @@ function noteReader(notes: ReleaseNotes) {
     current = null;
     const text = para.join(" ").trim();
     para = [];
-    if (/^thanks?\b|^thank you\b/i.test(text)) notes.thanks = parseInline(text);
+    if (THANKS.test(text)) notes.thanks = parseInline(text);
     else if (text && !section) notes.intro.push(parseInline(text));
   };
   return {
@@ -121,11 +123,28 @@ function noteReader(notes: ReleaseNotes) {
   };
 }
 
+const COMMENT = /<!--([\s\S]*?)-->/g;
+
+/**
+ * The part of a release body to read for `language` (issue 169). A release carries its
+ * translations at the end of its body, each in a comment GitHub does not show:
+ * `<!-- notes:pt-BR`, the same notes in that language under the same English headings,
+ * then `-->`. A release without one is read in English.
+ */
+function bodyIn(body: string, language: string): string {
+  const marker = `notes:${language}`;
+  const translated = [...body.matchAll(COMMENT)]
+    .map((m) => m[1].trim())
+    .find((text) => text.split(/\s/, 1)[0] === marker);
+  return translated ?? body.replace(COMMENT, "");
+}
+
 /**
  * The "What's new in X.Y.Z" part of a release body, or null while the
  * release has only its install text (notes are added after publishing).
  */
-export function parseReleaseNotes(body: string): ReleaseNotes | null {
+export function parseReleaseNotes(release: string, language = "en"): ReleaseNotes | null {
+  const body = bodyIn(release, language);
   const lines = body.replace(/\r\n?/g, "\n").split("\n");
   const start = lines.findIndex((line) => HEADING.test(line.trim()));
   if (start < 0) return null;
@@ -181,6 +200,7 @@ export function releasesBetween(
   from: string | null,
   to: string,
   max = 5,
+  language = "en",
 ): { release: PublishedRelease; notes: ReleaseNotes | null }[] {
   return releases
     .filter(
@@ -188,5 +208,5 @@ export function releasesBetween(
     )
     .sort((a, b) => compareVersions(b.version, a.version))
     .slice(0, max)
-    .map((release) => ({ release, notes: parseReleaseNotes(release.body) }));
+    .map((release) => ({ release, notes: parseReleaseNotes(release.body, language) }));
 }

@@ -12,6 +12,10 @@ name: Stats
 # STATS_TOKEN: a fine-grained token for this repository only, with
 # "Administration: read" (GitHub's traffic numbers need it; GITHUB_TOKEN cannot
 # have it). Without it the snapshot leaves traffic out.
+#
+# GOATCOUNTER_TOKEN: a GoatCounter API key with "Read statistics" only, for the
+# website's own visit counts (#125, counted without cookies by site/count.js).
+# Without it the snapshot leaves the site's figures out.
 
 on:
   schedule:
@@ -38,6 +42,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STATS_TOKEN: ${{ secrets.STATS_TOKEN }}
+          GOATCOUNTER_TOKEN: ${{ secrets.GOATCOUNTER_TOKEN }}
         run: node scripts/stats-snapshot.mjs "$RUNNER_TEMP/snapshot"
       - name: Keep the snapshot on the stats branch
         run: |

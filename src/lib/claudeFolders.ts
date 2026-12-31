@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import type { ClaudeFolderPrefs, ClaudeFolderRow } from "./types";
 import { isBrowserPreview } from "./usage";
 
 /**
@@ -8,6 +7,24 @@ import { isBrowserPreview } from "./usage";
  * accounts). Rust finds them and keeps what the user adds, hides and names in
  * `<config>/tokai/claude-accounts.json`.
  */
+
+/** A Claude Code folder as Settings lists it (Rust `claude::folders::FolderRow`). */
+export type ClaudeFolderRow = {
+  /** Home shown as `~`: the key in the saved settings. */
+  path: string;
+  label: string;
+  /** The user's own name for it, or "". */
+  name: string;
+  hidden: boolean;
+  /** Added in Settings rather than found. */
+  added: boolean;
+  isDefault: boolean;
+  /** Signed in to the same account as this folder (its label): its tokens count there. */
+  sameAs: string | null;
+};
+
+/** What Settings saves for Claude Code folders (Rust `claude::folders::ClaudeFolders`). */
+export type ClaudeFolderPrefs = { extra: string[]; hidden: string[]; names: Record<string, string> };
 
 export async function getClaudeFolders(): Promise<ClaudeFolderRow[]> {
   if (isBrowserPreview) {

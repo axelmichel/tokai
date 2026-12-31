@@ -3,7 +3,7 @@
 //! dragged panel kept where the user put it.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::{PhysicalPosition, WebviewWindow};
@@ -50,6 +50,17 @@ fn usable_area(monitor: &tauri::Monitor) -> Rect {
     );
     let reserved = super::hypr::reserved(monitor.name().map(String::as_str), logical);
     usable_rect(full, work, reserved, scale)
+}
+
+/// Every monitor's usable area and scale, the primary one first.
+pub(super) fn screens(window: &WebviewWindow) -> Vec<(Rect, f64)> {
+    let primary = primary_monitor(window).ok();
+    let others = window.available_monitors().unwrap_or_default();
+    primary
+        .iter()
+        .chain(&others)
+        .map(|m| (usable_area(m), m.scale_factor()))
+        .collect()
 }
 
 /// The tallest the panel may be (logical pixels) on the monitor it goes to:
@@ -118,11 +129,39 @@ pub(super) fn position_center_monitor(window: &WebviewWindow) -> tauri::Result<(
 /// panel or Analytics window stays where the user put it.
 pub(super) fn schedule_reposition(window: WebviewWindow, place: Place) {
     let kind = place.name();
+    while_settling(window, kind, move |win| {
+        if let Err(err) = place_window(win, place) {
+            log!("[tokai] delayed {kind} position skipped: {err}");
+        }
+    });
+}
+
+/// Maximizes Analytics as soon as it can be, once. GTK makes the window
+/// resizable a moment after it is asked to; maximized before that, it goes
+/// back to a fixed size and drops out of maximized.
+pub(super) fn schedule_maximize(window: WebviewWindow) {
+    let done = AtomicBool::new(false);
+    while_settling(window, "analytics", move |win| {
+        let ready = win.is_resizable().unwrap_or(true);
+        if ready && !done.swap(true, Ordering::SeqCst) {
+            let _ = win.maximize();
+        }
+    });
+}
+
+/// Runs `step` on the main thread a few times while the window manager
+/// settles, until a drag or a newer placement takes over.
+fn while_settling(
+    window: WebviewWindow,
+    kind: &'static str,
+    step: impl Fn(&WebviewWindow) + Send + Sync + 'static,
+) {
     CANCEL_PANEL_SNAP.store(false, Ordering::SeqCst);
     let gen = PANEL_SNAP_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let superseded = move || {
         CANCEL_PANEL_SNAP.load(Ordering::SeqCst) || PANEL_SNAP_GEN.load(Ordering::SeqCst) != gen
     };
+    let step = Arc::new(step);
 
     std::thread::spawn(move || {
         for delay_ms in [80_u64, 200, 450] {
@@ -131,14 +170,10 @@ pub(super) fn schedule_reposition(window: WebviewWindow, place: Place) {
                 log!("[tokai] delayed {kind} position cancelled");
                 return;
             }
-            let win = window.clone();
+            let (win, step) = (window.clone(), Arc::clone(&step));
             let _ = window.run_on_main_thread(move || {
-                if superseded() {
-                    return;
-                }
-                let result = place_window(&win, place);
-                if let Err(err) = result {
-                    log!("[tokai] delayed {kind} position skipped: {err}");
+                if !superseded() {
+                    step(&win);
                 }
             });
         }
@@ -189,6 +224,7 @@ pub(super) fn place_window(window: &WebviewWindow, place: Place) -> tauri::Resul
     match place {
         Place::Panel => position_bottom_right(window),
         Place::Analytics => position_center_monitor(window),
+        Place::AnalyticsAt { x, y } => window.set_position(PhysicalPosition::new(x, y)),
         Place::Kept { x, top } => keep_spot(window, x, top),
     }
 }

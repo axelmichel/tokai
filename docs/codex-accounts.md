@@ -58,7 +58,9 @@ Fallback: the newest `rate_limits` snapshot Codex writes into `~/.codex/sessions
 - Windows whose reset time already passed are hidden, not shown with last period's percent
 - Confidence is Medium for a fresh snapshot, Low once it is older than 15 minutes or a window was hidden
 
-`CODEX_HOME` is honored when set. Otherwise the folder is `~/.codex` (`%USERPROFILE%\.codex` on Windows).
+`CODEX_HOME` is honored when set. Otherwise the folder is `~/.codex` (`%USERPROFILE%\.codex` on Windows). The Codex CLI, its IDE extension and the Codex app all share this folder.
+
+**Codex inside WSL (Windows).** Codex run inside a WSL distro keeps its own `~/.codex` there. When `CODEX_HOME` is unset and Windows has no Codex sign-in (no `%USERPROFILE%\.codex\auth.json` and no `Codex Auth` entry in Credential Manager), Tokai looks in running distros (`\\wsl$\<distro>\home\<user>\.codex`) and reads the first signed-in one, history included. A stopped distro is never started: start WSL (open its terminal) and Tokai finds it on the next refresh.
 
 **Omarchy accounts.** Omarchy can hold several Codex sign-ins and switch between them (`omarchy agent account use codex <account>`). Each added account keeps its `auth.json` in `~/.local/state/omarchy/agents/accounts/codex/<id>/` (under `$XDG_STATE_HOME` when set), and Codex runs with `CODEX_HOME` pointing there. When Omarchy's account list (`accounts/codex.json`) names an added account as active, Tokai reads the sign-in from that account's folder, so the Codex tab shows the account your sessions use. The list is only read. Token history is unchanged: Omarchy links each account's `sessions/` back to `~/.codex`. Tokai shows the active account only, not every account at once.
 

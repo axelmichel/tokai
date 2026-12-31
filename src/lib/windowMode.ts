@@ -1,6 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { roundAnalyticsCorners } from "./analyticsCorners";
+import { createVisitTracker } from "./panelVisit";
 import type { TrayTip } from "./trayRings";
 
 async function call(cmd: string, args?: Record<string, unknown>): Promise<void> {
@@ -18,7 +20,7 @@ export async function enterPanelMode(): Promise<void> {
   await call("show_panel");
 }
 
-/** Analytics window: larger size, centered on the main monitor. */
+/** Analytics window: as it was left (size, place, maximized), the first time 1120×760 and centered. */
 export async function enterAnalyticsMode(): Promise<void> {
   await call("enter_analytics_mode");
 }
@@ -30,6 +32,7 @@ async function teardownAnalyticsWindow(): Promise<void> {
   document.documentElement.classList.remove("tokai-analytics-mode", MAXIMIZED);
   document.documentElement.style.zoom = "";
   if (!isTauri()) return;
+  await call("leave_analytics"); // keeps its size and state for next time, before they are undone
   try {
     const win = getCurrentWebviewWindow();
     if (await win.isFullscreen()) await win.setFullscreen(false);
@@ -67,6 +70,7 @@ export function watchAnalyticsWindowState(onChange: (maximized: boolean) => void
     try {
       const [maximized, fullscreen] = await Promise.all([win.isMaximized(), win.isFullscreen()]);
       document.documentElement.classList.toggle(MAXIMIZED, maximized || fullscreen);
+      void roundAnalyticsCorners({ filled: maximized || fullscreen });
       onChange(maximized);
     } catch {
       // ignore
@@ -110,6 +114,11 @@ export async function getTrayMode(): Promise<boolean> {
   }
 }
 
+/** The chosen language, for what Rust writes itself: the tray menus and the alerts. */
+export async function sendLanguage(language: string): Promise<void> {
+  await call("set_language", { language });
+}
+
 /** The tray tooltip, the Linux tray menu's status line, and the warning dot. */
 export async function setTrayStatus(tooltip: string, menu: string, warn: boolean): Promise<void> {
   await call("set_tray_status", { tooltip, menu, warn });
@@ -147,15 +156,25 @@ export async function fitPanelHeight(contentHeight: number): Promise<number | nu
 }
 
 let lastVisit = 0;
+const visit = createVisitTracker();
 /**
- * The pointer is over the panel. On Hyprland, Sway and the like the panel folds on focus loss
- * only after this (#95), so crossing other windows on the way to it does not close it.
+ * The pointer moved over the panel (`createVisitTracker`: a panel that appears under a pointer
+ * standing still is not visited). On Hyprland, Sway and the like the panel folds on focus loss
+ * only after this (#95), so crossing other windows on the way to it does not close it; on any
+ * desktop the panel shown at launch waits for it too, so a window manager starting after Tokai
+ * does not fold it unseen.
  */
-export function notePanelVisit(): void {
+export function notePanelVisit(event: PointerEvent): void {
+  if (!isTauri() || !visit.move(event.screenX, event.screenY)) return;
   const now = Date.now();
-  if (!isTauri() || now - lastVisit < 1000) return;
+  if (now - lastVisit < 1000) return;
   lastVisit = now;
   void call("panel_visited");
+}
+
+/** The pointer left the panel or the window lost focus: the next visit needs a new move. */
+export function resetPanelVisit(): void {
+  visit.reset();
 }
 
 /** Pin keeps the panel always-on-top; unpin auto-hides when focus moves elsewhere. */

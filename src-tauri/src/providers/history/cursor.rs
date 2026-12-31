@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use super::{add_to, HourBucket, SourceRead, Tokens};
 use crate::providers::timefmt::now_unix_ms;
@@ -21,6 +22,7 @@ const REUSE_MS: u64 = 5 * 60 * 1000;
 struct Cached {
     fetched_ms: u64,
     since: i64,
+    account: String,
     buckets: Vec<HourBucket>,
     seen: u64,
     total: u64,
@@ -28,55 +30,123 @@ struct Cached {
 
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 
+/// Buckets, the events read, and the events the API reports.
+type Pages = (Vec<HourBucket>, u64, u64);
+
 pub(super) fn read(since: i64, now: i64) -> SourceRead {
     let now_ms = now_unix_ms();
     if let Ok(guard) = CACHE.lock() {
         if let Some(c) = guard.as_ref() {
             if now_ms < c.fetched_ms + REUSE_MS && c.since <= since {
-                return finish(c.buckets.clone(), c.seen, c.total);
+                let pages = (c.buckets.clone(), c.seen, c.total);
+                return finish(pages, c.account.clone());
             }
         }
     }
-    let cookie = match crate::providers::cursor::session_cookie() {
+    let cookie = match cookie() {
         Ok(cookie) => cookie,
-        Err(ProviderError::Missing(note)) => return SourceRead::not_set_up("cursor", &note),
-        Err(err) => return SourceRead::error("cursor", &err.to_string()),
+        Err(err) => return no_cookie(&err),
     };
-    let page = |page: u64| -> Result<Value, String> {
-        ureq::post(EVENTS_URL)
-            .timeout(std::time::Duration::from_secs(15))
-            .set("Cookie", &cookie)
-            .set("Origin", "https://cursor.com")
-            .send_json(serde_json::json!({
-                "startDate": (since * 1000).to_string(),
-                "endDate": (now * 1000).to_string(),
-                "page": page,
-                "pageSize": PAGE_SIZE,
-            }))
-            .map_err(|e| format!("Cursor usage events: {e}"))?
-            .into_json()
-            .map_err(|e| format!("Cursor usage events json: {e}"))
-    };
-    match fetch_pages(page) {
-        Ok((buckets, seen, total)) => {
+    match fetch_pages(|page| post(&cookie, (since, now), page, PAGE_SIZE)) {
+        Ok(pages) => {
+            let account = account_of(&cookie);
             if let Ok(mut guard) = CACHE.lock() {
                 *guard = Some(Cached {
                     fetched_ms: now_ms,
                     since,
-                    buckets: buckets.clone(),
-                    seen,
-                    total,
+                    account: account.clone(),
+                    buckets: pages.0.clone(),
+                    seen: pages.1,
+                    total: pages.2,
                 });
             }
-            finish(buckets, seen, total)
+            finish(pages, account)
         }
         Err(err) => SourceRead::error("cursor", &err),
     }
 }
 
+/// The events from `from` up to `to`, for the one-time older read (`older.rs`).
+/// Both are slot edges; an event on `to` belongs to the span after it.
+pub(super) fn read_span(from: i64, to: i64) -> SourceRead {
+    let cookie = match cookie() {
+        Ok(cookie) => cookie,
+        Err(err) => return no_cookie(&err),
+    };
+    let account = account_of(&cookie);
+    match fetch_pages(|page| post(&cookie, (from, to), page, PAGE_SIZE)) {
+        Ok((mut buckets, seen, total)) => {
+            buckets.retain(|b| (from..to).contains(&b.hour));
+            finish((buckets, seen, total), account)
+        }
+        Err(err) => SourceRead {
+            account,
+            ..SourceRead::error("cursor", &err)
+        },
+    }
+}
+
+/// True when the account has no event from `start` up to `to`.
+pub(super) fn none_before(start: i64, to: i64) -> bool {
+    start >= to
+        || cookie().is_ok_and(|cookie| {
+            post(&cookie, (start, to), 1, 1).is_ok_and(|body| total_of(&body) == Some(0))
+        })
+}
+
+/// A short hash of the signed-in Cursor account: enough to keep two accounts'
+/// days apart without writing the account's id down.
+pub(super) fn account() -> Option<String> {
+    cookie().ok().map(|cookie| account_of(&cookie))
+}
+
+/// The cookie is `WorkosCursorSessionToken=<user id>%3A%3A<token>`; the token changes, the id does not.
+fn account_of(cookie: &str) -> String {
+    let user = cookie.split("%3A%3A").next().unwrap_or_default();
+    let digest = Sha256::digest(user.as_bytes());
+    digest[..6].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn cookie() -> Result<String, ProviderError> {
+    crate::providers::cursor::session_cookie()
+}
+
+fn no_cookie(err: &ProviderError) -> SourceRead {
+    match err {
+        ProviderError::Missing(note) => SourceRead::not_set_up("cursor", note),
+        err => SourceRead::error("cursor", &err.to_string()),
+    }
+}
+
+fn post(cookie: &str, (from, to): (i64, i64), page: u64, size: u64) -> Result<Value, String> {
+    ureq::post(EVENTS_URL)
+        .timeout(std::time::Duration::from_secs(15))
+        .set("Cookie", cookie)
+        .set("Origin", "https://cursor.com")
+        .send_json(serde_json::json!({
+            "startDate": (from * 1000).to_string(),
+            "endDate": (to * 1000).to_string(),
+            "page": page,
+            "pageSize": size,
+        }))
+        .map_err(|e| format!("Cursor usage events: {e}"))?
+        .into_json()
+        .map_err(|e| format!("Cursor usage events json: {e}"))
+}
+
+/// None when the reply carries no count, which is not the same as zero events.
+fn total_of(body: &Value) -> Option<u64> {
+    body.get("totalUsageEventsCount")
+        .and_then(number)
+        .map(|n| n as u64)
+}
+
 /// The read's result. A read stopped by [`MAX_PAGES`] says so, with counts.
-fn finish(buckets: Vec<HourBucket>, seen: u64, total: u64) -> SourceRead {
-    let mut read = SourceRead::ok("cursor", buckets, format!("{seen} usage events read"));
+fn finish((buckets, seen, total): Pages, account: String) -> SourceRead {
+    let mut read = SourceRead {
+        account,
+        ..SourceRead::ok("cursor", buckets, format!("{seen} usage events read"))
+    };
     if seen < total {
         read.status.status = "partial".into();
         read.status.note =
@@ -87,17 +157,12 @@ fn finish(buckets: Vec<HourBucket>, seen: u64, total: u64) -> SourceRead {
 
 /// Reads up to [`MAX_PAGES`] pages; returns the buckets, the events read and
 /// the events the API reports.
-fn fetch_pages(
-    mut page: impl FnMut(u64) -> Result<Value, String>,
-) -> Result<(Vec<HourBucket>, u64, u64), String> {
+fn fetch_pages(mut page: impl FnMut(u64) -> Result<Value, String>) -> Result<Pages, String> {
     let mut totals: HashMap<(i64, String), HourBucket> = HashMap::new();
     let (mut seen, mut total) = (0u64, 0u64);
     for n in 1..=MAX_PAGES {
         let body = page(n)?;
-        total = body
-            .get("totalUsageEventsCount")
-            .and_then(number)
-            .unwrap_or(0.0) as u64;
+        total = total_of(&body).unwrap_or(0);
         let events = body
             .get("usageEventsDisplay")
             .and_then(|v| v.as_array())
@@ -182,7 +247,7 @@ mod tests {
         };
         let (buckets, seen, total) = fetch_pages(page).unwrap();
         assert_eq!((seen, total), (20_000, 20_001));
-        let read = finish(buckets, seen, total);
+        let read = finish((buckets, seen, total), String::new());
         assert_eq!(
             read.status.status, "partial",
             "a capped read looked complete"
@@ -193,6 +258,19 @@ mod tests {
             read.status.note
         );
         assert_eq!(read.buckets.iter().map(|b| b.input).sum::<u64>(), 20_000);
+    }
+
+    #[test]
+    fn an_account_keeps_its_name_when_its_token_changes() {
+        let of = |user: &str, token: &str| {
+            account_of(&format!("WorkosCursorSessionToken={user}%3A%3A{token}"))
+        };
+        assert_eq!(of("user_1", "old"), of("user_1", "new"));
+        assert_ne!(of("user_1", "old"), of("user_2", "old"));
+        assert!(!of("user_1", "old").contains("user_1"));
+        // A reply with no count never passes as an account with no events.
+        assert_eq!(total_of(&json!({})), None);
+        assert_eq!(total_of(&json!({"totalUsageEventsCount": 0})), Some(0));
     }
 
     #[test]

@@ -1,45 +1,44 @@
 import { createResource, Match, Switch } from "solid-js";
+import { t, toldText } from "../../lib/i18n";
 import { openUpdate, openWhatsNew } from "../../lib/takeover";
 import { autoCheck, checkForUpdate, installKind, setAutoCheck, updateBusy, updateState } from "../../lib/updates";
+import { Setting, SettingsSection, SwitchSetting } from "./Setting";
 
 /** When the last check said there was nothing newer, in words. */
 function checkedAgo(at: number): string {
   const minutes = Math.round((Date.now() - at) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 1) return t("ago.justNow");
+  if (minutes < 60) return t("ago.time", { time: `${minutes} min` });
+  return t("ago.time", { time: `${Math.round(minutes / 60)} h` });
 }
 
-/** Settings → Updates: automatic checks, a check by hand, and What's new. */
+/** Settings → Updates: the version, a check by hand, automatic checks, and What's new. */
 export default function UpdatesSection() {
   const [kind] = createResource(installKind);
   const status = () => {
     const s = updateState();
     switch (s.phase) {
       case "checking":
-        return "Checking GitHub…";
+        return t("update.checkingGitHub");
       case "current":
-        return `Up to date (checked ${checkedAgo(s.checkedAt)}).`;
+        return t("update.currentChecked", { age: checkedAgo(s.checkedAt) });
       case "failed":
-        return s.update ? `${s.update.version} could not be installed.` : "The last check could not reach GitHub.";
+        return s.update ? t("update.notInstalled", { version: s.update.version }) : t("update.lastFailed");
       case "idle":
-        return autoCheck() ? "Checks shortly after launch." : "Not checked yet.";
+        return t(autoCheck() ? "update.soon" : "update.notChecked");
       default:
-        return `Tokai ${s.update.version} is available.`;
+        return t("update.available", { version: s.update.version });
     }
   };
 
   return (
-    <section class="card settings-section">
-      <h2 class="card__title">Updates</h2>
-      <div class="setting">
-        <div class="setting__text">
-          <span class="setting__label">Tokai {__APP_VERSION__}</span>
-          <span class="setting__hint" aria-live="polite">
-            {status()}
-            {kind() && !kind()?.canInstall ? ` ${kind()?.note}` : ""}
-          </span>
-        </div>
+    <SettingsSection id="updates" title={t("set.title.updates")} find="find.updates">
+      <Setting
+        label={`Tokai ${__APP_VERSION__}`}
+        find="find.version"
+        live
+        hint={`${status()}${kind() && !kind()?.canInstall ? ` ${toldText(kind()?.note ?? "")}` : ""}`}
+      >
         <Switch
           fallback={
             <button
@@ -48,47 +47,30 @@ export default function UpdatesSection() {
               disabled={updateState().phase === "checking"}
               onClick={() => void checkForUpdate(true)}
             >
-              Check now
+              {t("update.checkNow")}
             </button>
           }
         >
           <Match when={"update" in updateState() || updateBusy()}>
             <button type="button" class="analytics__back" onClick={openUpdate}>
-              Update…
+              {t("update.open")}
             </button>
           </Match>
         </Switch>
-      </div>
-      <div class="setting">
-        <div class="setting__text">
-          <span class="setting__label" id="auto-update-label">
-            Check for updates automatically
-          </span>
-          <span class="setting__hint">
-            At launch and every 6 hours, Tokai reads one small public file from GitHub. Nothing is sent, and nothing
-            installs until you click Update.
-          </span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          class={`switch${autoCheck() ? " is-on" : ""}`}
-          aria-checked={autoCheck()}
-          aria-labelledby="auto-update-label"
-          onClick={() => setAutoCheck(!autoCheck())}
-        >
-          <span class="switch__knob" />
-        </button>
-      </div>
-      <div class="setting">
-        <div class="setting__text">
-          <span class="setting__label">What's new</span>
-          <span class="setting__hint">The tour of this version's features, as after an update.</span>
-        </div>
+      </Setting>
+      <SwitchSetting
+        id="auto-update-label"
+        label={t("update.auto")}
+        find="find.autoUpdate"
+        hint={t("update.auto.hint")}
+        on={autoCheck()}
+        onToggle={() => setAutoCheck(!autoCheck())}
+      />
+      <Setting label={t("whatsNew.name")} find="find.whatsNew" hint={t("update.tour.hint")}>
         <button type="button" class="analytics__back" onClick={openWhatsNew}>
-          Show
+          {t("update.tour.show")}
         </button>
-      </div>
-    </section>
+      </Setting>
+    </SettingsSection>
   );
 }

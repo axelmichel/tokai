@@ -19,7 +19,7 @@ cpSync("site", out, { recursive: true });
 // The landing page and the guide (site/docs/) show these.
 const shots = [
   ...["panel", "first-run", "analytics", "live", "subagents", "models", "limits"],
-  ...["checkup", "autofix", "sources", "settings", "edit-layout"],
+  ...["checkup", "autofix", "sources", "settings", "language", "edit-layout"],
 ];
 for (const shot of shots) {
   cpSync(`docs/screenshots/${shot}.png`, `${out}/img/${shot}.png`);
@@ -34,14 +34,34 @@ await buildReleasePage("site/whats-new/index.html", `${out}/whats-new/index.html
 // Numbers (#102): the weekly snapshots on the stats branch (scripts/stats-snapshot.mjs).
 const snapshots = loadSnapshots();
 buildNumbersPage("site/numbers/index.html", `${out}/numbers/index.html`, snapshots);
-// Every page's GitHub button shows the stars, read now.
+// Every page's GitHub button shows the stars, read now; every page gets the
+// site's click counter (site/count.js, #122), not the app's demo build.
 const stars = await readStars(snapshots);
+const counter = goatCounter(process.env.GOATCOUNTER_CODE);
 for (const page of readdirSync(out, { recursive: true }).filter((f) => f.endsWith(".html"))) {
   const file = join(out, page);
-  writeFileSync(file, withStars(readFileSync(file, "utf8"), stars));
+  let html = withStars(readFileSync(file, "utf8"), stars);
+  if (!page.startsWith("demo")) html = html.replace("</head>", `${counter(page)}</head>`);
+  writeFileSync(file, html);
 }
-console.log(`Stars: ${stars ?? "not read"}.`);
+console.log(`Stars: ${stars ?? "not read"}. Visit counting: ${process.env.GOATCOUNTER_CODE ? "on" : "off"}.`);
 // Serve files as they are; no Jekyll processing.
 writeFileSync(`${out}/.nojekyll`, "");
 
 console.log(`Site assembled in ${out}/`);
+
+/**
+ * The script tags for one page: site/count.js always (it does nothing without
+ * GoatCounter), GoatCounter's own script only when the code is set. Cookieless;
+ * GoatCounter skips localhost by itself.
+ */
+function goatCounter(code) {
+  if (code && !/^[a-z0-9-]+$/.test(code)) throw new Error(`GOATCOUNTER_CODE is not a GoatCounter site code: ${code}`);
+  return (page) => {
+    const up = "../".repeat(page.split(/[\\/]/).length - 1);
+    const own = `<script src="${up}count.js" defer></script>`;
+    if (!code) return `  ${own}\n  `;
+    const gc = `<script data-goatcounter="https://${code}.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>`;
+    return `  ${own}\n    ${gc}\n  `;
+  };
+}

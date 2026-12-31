@@ -22,6 +22,7 @@ import {
   stat,
   viewColumns,
 } from "./numbers-charts.mjs";
+import { websiteSection } from "./numbers-site.mjs";
 
 const DAY_MS = 86_400_000;
 
@@ -82,6 +83,20 @@ export function viewDays(snapshots) {
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/**
+ * Stars, one reading per week (Monday to Monday, UTC): a run by hand in the
+ * same week as another keeps only the later one, so the line is weekly.
+ */
+export function weeklyStars(snapshots) {
+  const weeks = new Map();
+  for (const snap of snapshots) {
+    const day = new Date(snap.takenAt);
+    const monday = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    weeks.set(monday, { at: snap.takenAt, value: snap.repo.stars });
+  }
+  return [...weeks.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
 /** Platform totals and their file kinds, largest platform first. */
 function platformTotals(releases) {
   const sum = (kind) => releases.reduce((s, r) => s + (r.counts[kind] ?? 0), 0);
@@ -93,6 +108,19 @@ function platformTotals(releases) {
 
 const section = (id, title, intro, body) =>
   `<section class="block" aria-labelledby="${id}"><header class="block__head"><h2 id="${id}">${html(title)}</h2>${intro ? `<p>${intro}</p>` : ""}</header>${body}</section>`;
+
+/** Stars over time, once two weeks have a reading; "" before that. */
+function starsSection(snapshots) {
+  const stars = weeklyStars(snapshots);
+  if (stars.length < 2) return "";
+  const [from, to] = [stars[0], stars.at(-1)];
+  const change = to.value - from.value;
+  const intro =
+    change === 0
+      ? `One reading a week. No change since ${short(from.at)}.`
+      : `One reading a week: ${change > 0 ? "+" : ""}${NUM.format(change)} since ${short(from.at)}.`;
+  return section("stars", "Stars over time", intro, starLine(stars));
+}
 
 /** The page body for the snapshots, oldest first. */
 export function numbersHtml(snapshots) {
@@ -162,8 +190,8 @@ export function numbersHtml(snapshots) {
     ),
   );
 
-  const stars = snapshots.map((s) => ({ at: s.takenAt, value: s.repo.stars }));
-  if (stars.length > 1) parts.push(section("stars", "Stars over time", "One reading a week.", starLine(stars)));
+  const stars = starsSection(snapshots);
+  if (stars) parts.push(stars);
 
   const views = viewDays(snapshots);
   if (views.length) {
@@ -180,6 +208,8 @@ export function numbersHtml(snapshots) {
       ),
     );
   }
+  const website = websiteSection(snapshots);
+  if (website) parts.push(website);
   return parts.join("\n");
 }
 

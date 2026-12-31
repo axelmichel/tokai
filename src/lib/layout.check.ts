@@ -114,7 +114,7 @@ assert(
 {
   const cards = allCards(defaultLayout());
   assert(cards.length === new Set(cards).size, "the default layout repeats a card");
-  assert(cards.length === 12, `the default layout should hold 12 cards, holds ${cards.length}`);
+  assert(cards.length === 14, `the default layout should hold 14 cards, holds ${cards.length}`);
 }
 
 // Move across views, then within a lane.
@@ -148,7 +148,7 @@ assert(
     same(placementOf(layout, "burn"), { view: "live", lane: "top", index: 1 }),
     "a drop does not follow its target",
   );
-  assert(allCards(layout).length === 12, "a drop lost or added a card");
+  assert(allCards(layout).length === 14, "a drop lost or added a card");
   const fresh = defaultLayout();
   moveCard(fresh, "stats", { view: "models", lane: "bottom" });
   assert(same(fresh, defaultLayout()), "moveCard changed the layout it was given");
@@ -165,7 +165,7 @@ assert(
   assert(placementOf(layout, "tokens")?.view === "live", "a moved card went back to its default view");
   assert(placementOf(layout, "burn")?.lane === "right", "a card in an unknown lane did not go back home");
   assert(placementOf(layout, "models")?.view === "models", "a card in an unknown view did not go back home");
-  assert(allCards(layout).length === 12, "sanitize lost or added a card");
+  assert(allCards(layout).length === 14, "sanitize lost or added a card");
   assert(same(sanitizeLayout(null), defaultLayout()), "no saved layout should give the default");
   assert(same(sanitizeLayout("garbage"), defaultLayout()), "a garbage layout should give the default");
 }

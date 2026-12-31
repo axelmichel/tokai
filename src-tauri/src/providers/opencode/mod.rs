@@ -8,14 +8,16 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
+use crate::providers::checks::{self, check};
 use crate::providers::meter::{self, Meters};
 use crate::providers::timefmt::{format_system_now, parse_iso_to_unix};
-use crate::providers::{ProviderBundle, ProviderError, UsageLimit};
+use crate::providers::{CheckState, ProviderBundle, ProviderError, UsageLimit};
 
 const USAGE_URL: &str = "https://opencode.ai/zen/go/v1/usage";
 const REJECTED: &str = "OpenCode Go rejected the saved key. Run opencode auth login again.";
-const NOT_SIGNED_IN: &str =
-    "OpenCode has no OpenCode Go sign-in. Run opencode auth login and choose OpenCode Go.";
+const NOT_SIGNED_IN: &str = "OpenCode has no OpenCode Go sign-in. In OpenCode run /connect (or opencode auth login in a terminal) and choose OpenCode Go.";
+const SAVED: &str = "OpenCode sign-in";
+const ENV_KEY: &str = "OPENCODE_API_KEY";
 
 /// (field in the reply, row label, window length in seconds)
 const WINDOWS: [(&str, &str, i64); 3] = [
@@ -23,6 +25,26 @@ const WINDOWS: [(&str, &str, i64); 3] = [
     ("weekly", "Weekly limit", 7 * 86_400),
     ("monthly", "Monthly limit", 30 * 86_400),
 ];
+
+/// Where OpenCode's key was looked for. The desktop app runs the same server
+/// on the same data folder, so its own settings folder only says it is here.
+fn record_checks(saved: Option<&Option<String>>, env: bool) {
+    let state = match saved {
+        Some(Some(_)) => CheckState::Ready,
+        Some(None) => CheckState::SignedOut,
+        None => CheckState::NotFound,
+    };
+    let mut found = vec![check(SAVED, state)];
+    if env {
+        found.push(check(ENV_KEY, CheckState::Ready));
+    }
+    let desktop = crate::providers::paths::config()
+        .is_some_and(|dir| dir.join("ai.opencode.desktop").is_dir());
+    if desktop {
+        found.push(check("OpenCode desktop app", CheckState::Present));
+    }
+    checks::record("opencode", found);
+}
 
 /// OpenCode's data folder: `OPENCODE_DATA_DIR`, else `$XDG_DATA_HOME/opencode`,
 /// else `~/.local/share/opencode` (OpenCode uses this path on every OS).
@@ -46,17 +68,16 @@ pub(crate) fn db_path() -> Result<PathBuf, ProviderError> {
 
 pub(super) fn collect_opencode() -> Result<ProviderBundle, ProviderError> {
     let dir = data_dir()?;
-    let mut keys = Vec::new();
     // OpenCode's own login goes first; the env key is a fallback account.
-    if let Ok(raw) = std::fs::read_to_string(dir.join("auth.json")) {
-        keys.extend(go_key(&raw));
-    }
-    keys.extend(
-        std::env::var("OPENCODE_API_KEY")
-            .ok()
-            .filter(|k| !k.is_empty()),
-    );
-    keys.dedup();
+    let saved = std::fs::read_to_string(dir.join("auth.json"))
+        .ok()
+        .map(|raw| go_key(&raw));
+    let env = std::env::var(ENV_KEY).ok().filter(|k| !k.is_empty());
+    record_checks(saved.as_ref(), env.is_some());
+    let mut keys: Vec<(&str, String)> = Vec::new();
+    keys.extend(saved.flatten().map(|key| (SAVED, key)));
+    keys.extend(env.map(|key| (ENV_KEY, key)));
+    keys.dedup_by(|a, b| a.1 == b.1);
     if keys.is_empty() {
         return Err(ProviderError::Missing(if dir.exists() {
             NOT_SIGNED_IN.into()
@@ -66,9 +87,10 @@ pub(super) fn collect_opencode() -> Result<ProviderBundle, ProviderError> {
     }
 
     let mut last = ProviderError::Auth(REJECTED.into());
-    for key in &keys {
+    for (place, key) in &keys {
         match fetch(key) {
             Ok(body) => {
+                checks::mark("opencode", place, CheckState::Used);
                 let limits = limits_from(&body);
                 if limits.is_empty() {
                     return Err(ProviderError::Parse(
@@ -87,7 +109,10 @@ pub(super) fn collect_opencode() -> Result<ProviderBundle, ProviderError> {
                     limits,
                 ));
             }
-            Err(err) => last = err,
+            Err(err) => {
+                checks::mark("opencode", place, CheckState::Expired);
+                last = err;
+            }
         }
     }
     Err(last)
@@ -110,10 +135,12 @@ fn fetch(key: &str) -> Result<Value, ProviderError> {
         .call()
         .map_err(|err| match err {
             ureq::Error::Status(401 | 403, _) => ProviderError::Auth(REJECTED.into()),
-            other => ProviderError::Io(format!("OpenCode Go usage request failed: {other}")),
+            other => {
+                super::net::request_error("OpenCode Go", &other, "OpenCode Go usage request failed")
+            }
         })?
         .into_json()
-        .map_err(|err| ProviderError::Parse(format!("OpenCode Go usage json: {err}")))
+        .map_err(|err| super::net::body_error("OpenCode Go", &err, "OpenCode Go usage json"))
 }
 
 /// `{"usage": {"weekly": {"percent": 5, "resetsAt": "…Z"}, …}}` to meter rows.

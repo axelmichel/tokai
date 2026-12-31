@@ -46,11 +46,12 @@
         <main class="container numbers" id="content">
 <!-- NUMBERS -->
       <section class="block" aria-labelledby="counted">
-        <header class="block__head"><h2 id="counted">How these are counted</h2><p>Everything here comes from what GitHub already records about the repository. Nothing comes from the app.</p></header>
+        <header class="block__head"><h2 id="counted">How these are counted</h2><p>Everything here comes from what GitHub already records about the repository, and from what this website counts. Nothing comes from the app.</p></header>
         <div class="notes">
           <div class="note-card"><h3>Downloads</h3><p>GitHub's count of each release file. They include the install scripts and the installers Tokai's updater fetches, so they mix new users with upgrades.</p></div>
           <div class="note-card"><h3>Copies in use</h3><p>An estimate. A running copy reads the latest release's <code>latest.json</code> 20 seconds after it starts, then every 6 hours: 2 to 4 times a day. Copies with update checks off are not counted.</p></div>
           <div class="note-card"><h3>Stars and visitors</h3><p>From the repository's own pages. GitHub keeps visitor numbers for 14 days, so they are saved every week to keep a longer record.</p></div>
+          <div class="note-card"><h3>Website visits</h3><p>This website counts visits and a few clicks (an install command copied, a download, a live demo) with <a href="https://www.goatcounter.com/">GoatCounter</a>: no cookies and nothing stored about you. Visits to your own computer's copy of Tokai are never counted.</p></div>
           <div class="note-card"><h3>Where it comes from</h3><p>A GitHub workflow (<a href="https://github.com/rsaz/tokai/blob/main/.github/workflows/stats.yml">stats.yml</a>) reads all of this once a week and keeps every reading on the <a href="https://github.com/rsaz/tokai/tree/stats">stats branch</a>.</p></div>
         </div>
       </section>

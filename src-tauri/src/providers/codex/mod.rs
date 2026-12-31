@@ -11,8 +11,10 @@
 //! single use, so rotating one here would sign Codex out. An expired access
 //! token falls back to the session snapshot until Codex refreshes it.
 
+mod entry;
 mod home;
 mod map;
+mod wsl;
 
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
@@ -25,7 +27,8 @@ use crate::providers::jwt;
 use crate::providers::timefmt::{format_system_now, now_unix_ms, parse_iso_to_unix};
 use crate::providers::{Confidence, ProviderBundle, ProviderError};
 
-use home::codex_home;
+pub(super) use entry::collect_codex;
+pub(crate) use home::codex_home;
 use map::{CodexContext, CodexUsage};
 
 const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
@@ -45,16 +48,6 @@ struct CodexAuth {
     plan_hint: Option<String>,
     has_api_key: bool,
     chatgpt: bool,
-}
-
-pub(super) fn collect_codex() -> Result<ProviderBundle, ProviderError> {
-    let home = codex_home()?;
-    if !home.exists() {
-        return Err(ProviderError::Missing(
-            "Install Codex, then run codex login.".into(),
-        ));
-    }
-    collect_with_auth(&home, load_auth(&home))
 }
 
 /// Everything after the sign-in read, so a test can pass the read's outcome.
@@ -268,11 +261,11 @@ fn fetch_live(token: &str, account_id: Option<&str>) -> Result<Value, ProviderEr
         ureq::Error::Status(401 | 403, _) => {
             ProviderError::Auth("Codex sign-in was rejected. Open Codex once to refresh it.".into())
         }
-        other => ProviderError::Io(format!("codex usage request failed: {other}")),
+        other => super::net::request_error("Codex", &other, "codex usage request failed"),
     })?;
     response
         .into_json()
-        .map_err(|e| ProviderError::Parse(format!("codex usage json: {e}")))
+        .map_err(|e| super::net::body_error("Codex", &e, "codex usage json"))
 }
 
 const RESET_CREDITS_URL: &str = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";

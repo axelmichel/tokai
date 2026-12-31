@@ -3,6 +3,8 @@
     reason = "Tauri commands receive owned arguments (AppHandle, String) from the IPC layer"
 )]
 
+pub(crate) mod look;
+
 use tauri::{AppHandle, Emitter};
 
 use crate::alerts::{self, AlertSettings};
@@ -103,6 +105,12 @@ pub(crate) fn enter_analytics_mode(app: AppHandle) -> Result<(), String> {
     window::enter_analytics_mode(&app).map_err(|e| e.to_string())
 }
 
+/// Back to panel starts: Analytics is kept as it is now (#176).
+#[tauri::command]
+pub(crate) fn leave_analytics(app: AppHandle) {
+    window::leave_analytics(&app);
+}
+
 #[tauri::command]
 pub(crate) fn cancel_panel_snap() {
     // Called by the panel when the user starts dragging it.
@@ -125,35 +133,6 @@ pub(crate) fn panel_visited() {
     window::panel_visited();
 }
 
-/// Cut the panel window to the panel's rounded rectangle (Linux; see `window::set_panel_shape`).
-/// False when the window manager ignores the shape: the panel then draws itself square.
-#[tauri::command]
-pub(crate) fn set_panel_shape(
-    app: AppHandle,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    radius: f64,
-) -> Result<bool, String> {
-    window::set_panel_shape(&app, x, y, width, height, radius).map_err(|e| e.to_string())
-}
-
-/// Translucency on Linux: blend the whole window (see `window::set_window_opacity`).
-#[tauri::command]
-pub(crate) fn set_window_opacity(app: AppHandle, opacity: f64) -> Result<(), String> {
-    window::set_window_opacity(&app, opacity).map_err(|e| e.to_string())
-}
-
-/// Readable translucency: how bright the desktop around the window is (see `backdrop`).
-/// X11 round trips and window getters wait, so this runs on a blocking worker.
-#[tauri::command]
-pub(crate) async fn sample_backdrop(app: AppHandle) -> crate::backdrop::Backdrop {
-    tauri::async_runtime::spawn_blocking(move || crate::backdrop::sample(&app))
-        .await
-        .unwrap_or(crate::backdrop::Backdrop::Unknown)
-}
-
 #[tauri::command]
 pub(crate) fn set_panel_pinned(app: AppHandle, pinned: bool) -> Result<(), String> {
     window::set_panel_pinned(&app, pinned).map_err(|e| e.to_string())
@@ -169,6 +148,49 @@ pub(crate) async fn get_usage_history(
     tauri::async_runtime::spawn_blocking(move || providers::history::collect(days))
         .await
         .map_err(|e| format!("history read failed: {e}"))
+}
+
+/// Tokai's daily totals for the long ranges (`history::daily`), as kept now.
+#[tauri::command]
+pub(crate) async fn get_daily_totals() -> Result<Vec<providers::history::daily::DayRow>, String> {
+    tauri::async_runtime::spawn_blocking(providers::history::daily::rows)
+        .await
+        .map_err(|e| format!("daily totals read failed: {e}"))?
+}
+
+/// Reads each tool's records older than 30 days into the daily totals, once
+/// (`history::older`). Each step is sent as a `daily-totals-progress` event;
+/// returns the tools whose read failed or came back short.
+#[tauri::command]
+pub(crate) async fn fill_daily_totals(
+    app: AppHandle,
+) -> Result<Vec<providers::history::HistorySource>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        providers::history::older::fill(&|step| {
+            let _ = app.emit("daily-totals-progress", step);
+        })
+    })
+    .await
+    .map_err(|e| format!("older history read failed: {e}"))
+}
+
+/// Settings → Your data: forget Tokai's daily totals and what was left at each reset.
+#[tauri::command]
+pub(crate) async fn delete_daily_totals() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        providers::history::daily::delete()?;
+        crate::reset_log::delete()
+    })
+    .await
+    .map_err(|e| format!("saved history not deleted: {e}"))?
+}
+
+/// What each limit had left when it reset, oldest first (`reset_log`).
+#[tauri::command]
+pub(crate) async fn get_reset_log() -> Result<Vec<crate::reset_log::Window>, String> {
+    tauri::async_runtime::spawn_blocking(crate::reset_log::windows)
+        .await
+        .map_err(|e| format!("limit resets read failed: {e}"))?
 }
 
 /// Sessions with activity in the last half hour, read from the tail of each
@@ -208,6 +230,7 @@ pub(crate) async fn get_usage_snapshot(app: AppHandle) -> Result<UsageSnapshot, 
             let _ = app.emit("usage-partial", partial);
         });
         alerts::process(&app, &snapshot);
+        crate::reset_log::record(&snapshot);
         snapshot
     })
     .await
@@ -275,11 +298,8 @@ pub(crate) async fn send_test_push(channel: String) -> Result<(), String> {
 /// Sends one notification now, so the user can see how alerts will look.
 #[tauri::command]
 pub(crate) fn send_test_notification(app: AppHandle) -> Result<(), String> {
-    alerts::notify(
-        &app,
-        "Tokai test notification",
-        "Alerts will look like this.",
-    )
+    let t = |key| crate::text::t(key, &[]);
+    alerts::notify(&app, &t("alert.test"), &t("alert.testBody"))
 }
 
 /// Asks GitHub whether a newer signed version is waiting (async: off the main thread).
@@ -320,4 +340,10 @@ pub(crate) async fn get_release_notes() -> Result<Vec<crate::update::ReleaseNote
 #[tauri::command]
 pub(crate) fn open_release_page(app: AppHandle, url: String) -> Result<(), String> {
     crate::update::open_page(&app, &url)
+}
+
+/// Opens a tool's own usage page in the browser, by the tool's name.
+#[tauri::command]
+pub(crate) fn open_dashboard(app: AppHandle, source: String) -> Result<(), String> {
+    crate::dashboards::open(&app, &source)
 }

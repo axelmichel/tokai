@@ -3,30 +3,31 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow};
 
+mod analytics;
 mod hypr;
 mod place;
+mod remember;
 mod rules;
 mod session;
 mod shape;
 
+pub(crate) use analytics::enter_analytics_mode;
 use place::{
     cancel_panel_snap, panel_cap, panel_place, place_window, remember_spot, schedule_reposition,
+    CANCEL_PANEL_SNAP,
 };
 pub(crate) use place::{panel_dragged, position_bottom_right};
-use place::{position_center_monitor, CANCEL_PANEL_SNAP};
-use rules::{focus_action, panel_mode_height, show_route, FocusAction, Place, ShowRoute};
-pub(crate) use session::panel_visited;
+pub(crate) use remember::{leave_analytics, window_changed};
+use rules::{focus_action, panel_mode_height, show_route, FocusAction, ShowRoute};
 use session::{panel_shown, waiting_for_visit};
-use shape::clear_shape;
-pub(crate) use shape::{set_panel_shape, set_window_opacity};
+pub(crate) use session::{panel_visited, show_panel_at_launch};
+pub(crate) use shape::{
+    round_analytics, set_analytics_corners, set_panel_shape, set_window_opacity,
+};
 
 const MARGIN_LOGICAL: f64 = 16.0;
 const PANEL_WIDTH: f64 = 384.0;
 const PANEL_HEIGHT: f64 = 640.0;
-const ANALYTICS_WIDTH: f64 = 1120.0;
-const ANALYTICS_HEIGHT: f64 = 760.0;
-const ANALYTICS_MIN_WIDTH: f64 = 720.0;
-const ANALYTICS_MIN_HEIGHT: f64 = 480.0;
 
 /// Our own dismissed flag. GTK/Tauri `is_minimized` / `is_visible` lie on GNOME
 /// (minimized windows still report visible + not minimized), which trapped toggle
@@ -194,7 +195,9 @@ pub(crate) fn enter_panel_mode(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     };
 
-    ANALYTICS.store(false, Ordering::SeqCst);
+    if ANALYTICS.swap(false, Ordering::SeqCst) {
+        shape::clear_shape(&window); // the panel cuts its own
+    }
     window.set_resizable(false)?;
     let _ = window.set_min_size(None::<LogicalSize<f64>>);
     let _ = window.set_max_size(None::<LogicalSize<f64>>);
@@ -314,37 +317,4 @@ pub(crate) fn fit_panel_height(app: &AppHandle, height: f64) -> tauri::Result<f6
     let _ = place_window(&window, place);
     schedule_reposition(window, place);
     Ok(cap)
-}
-
-pub(crate) fn enter_analytics_mode(app: &AppHandle) -> tauri::Result<()> {
-    let Some(window) = app.get_webview_window("main") else {
-        return Ok(());
-    };
-
-    remember_spot(&window); // before Analytics moves and resizes the window
-    ANALYTICS.store(true, Ordering::SeqCst);
-    PANEL_DISMISSED.store(false, Ordering::SeqCst);
-    cancel_panel_snap();
-    clear_shape(&window);
-    // fit_panel_height pins a GTK minimum size; drop it or Analytics keeps
-    // the panel's height as its minimum.
-    #[cfg(target_os = "linux")]
-    if let Ok(gtk_window) = window.gtk_window() {
-        use gtk::prelude::WidgetExt;
-        gtk_window.set_size_request(-1, -1);
-    }
-    // Analytics is a normal window: it belongs in the taskbar.
-    let _ = window.set_skip_taskbar(false);
-    window.set_always_on_top(false)?;
-    window.set_resizable(true)?;
-    let _ = window.set_min_size(Some(LogicalSize::new(
-        ANALYTICS_MIN_WIDTH,
-        ANALYTICS_MIN_HEIGHT,
-    )));
-    let _ = window.set_max_size(None::<LogicalSize<f64>>);
-    window.set_size(LogicalSize::new(ANALYTICS_WIDTH, ANALYTICS_HEIGHT))?;
-    present_window(&window);
-    let _ = position_center_monitor(&window);
-    schedule_reposition(window, Place::Analytics);
-    Ok(())
 }

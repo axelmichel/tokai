@@ -1,4 +1,5 @@
 import { projectAverage, spanText, weeklyOf } from "./burn.ts";
+import { labelText, t } from "./i18n.ts";
 import type { ProviderUsage, SourceId, UsageLimit } from "./types.ts";
 
 /**
@@ -210,40 +211,42 @@ export function useFirstPlan(providers: ProviderUsage[], now: number): UseFirstP
   return { order, next: back ? { kind: "back", item: back } : null };
 }
 
-/** "8% left · resets in 2d 3h" */
-export function useFirstDetail(item: UseFirst, now: number): string {
-  return `${item.leftNow}% left · resets in ${spanText(item.resetsAt - now)}`;
-}
-
-/** The hint's second line: which limit, its caveat, then what comes next. */
+/**
+ * The hint's second line, what comes next and nothing else (issue 166): "Next: Codex",
+ * or, with no other tool usable now, when a spent one comes back: "Next: Codex, back in 2h".
+ * The limit's figures stay on the cards; its label and any side-pool caveat are in the tooltip.
+ */
 export function useFirstNext(plan: UseFirstPlan, now: number): string | null {
-  const first = plan.order[0];
-  if (!first) return null;
-  const parts: string[] = [first.label];
-  const c = first.caveat;
-  if (c) {
-    const when = c.resetsAt ? `, resets in ${spanText(c.resetsAt - now)}` : "";
-    parts.push(c.usedPercent >= 100 ? `${c.label} full${when}` : `${c.label} at ${Math.round(c.usedPercent)}%`);
-  }
   const next = plan.next;
-  if (next?.kind === "tool") parts.push(`Next: ${next.item.name}`);
+  if (next?.kind === "tool") return t("useFirst.next", { tool: next.item.name });
   if (next?.kind === "back") {
-    const when = next.item.backAt ? ` in ${spanText(next.item.backAt - now)}` : " after its reset";
-    parts.push(`Next: ${next.item.name}${when}`);
+    const { name: tool, backAt } = next.item;
+    if (!backAt) return t("useFirst.nextBackAfter", { tool });
+    return t("useFirst.nextBackIn", { tool, time: spanText(backAt - now) });
   }
-  return parts.join(" · ");
+  return null;
 }
 
-/** The hint's tooltip: the limit's own figures, then the estimate, labeled as one. */
+/** "Grok Bot weekly is full, resets in 3h 0m." or "Gemini weekly is at 92%." */
+function caveatText(c: Caveat, now: number): string {
+  const limit = labelText(c.label);
+  if (c.usedPercent < 100) return t("useFirst.caveatAt", { limit, percent: Math.round(c.usedPercent) });
+  if (!c.resetsAt) return t("useFirst.caveatFull", { limit });
+  return t("useFirst.caveatFullResets", { limit, time: spanText(c.resetsAt - now) });
+}
+
+/** The hint's tooltip: the limit's own figures, a nearly full side pool, then the estimate, labeled as one. */
 export function useFirstTitle(item: UseFirst, now: number): string {
   const pace =
-    item.leftAtReset > 0
-      ? `At its average pace so far (estimated), about ${item.leftAtReset}% would go unused at reset.`
-      : "At its average pace so far (estimated), it runs out before it resets.";
-  return (
-    `${item.name} · ${item.label}: ${item.usedPercent}% used, resets in ${spanText(item.resetsAt - now)}. ` +
-    `${pace} Open Analytics → Limits for every limit.`
-  );
+    item.leftAtReset > 0 ? t("useFirst.paceUnused", { percent: item.leftAtReset }) : t("useFirst.paceRunsOut");
+  const used = t("useFirst.used", {
+    tool: item.name,
+    limit: labelText(item.label),
+    percent: item.usedPercent,
+    time: spanText(item.resetsAt - now),
+  });
+  const caveat = item.caveat ? [caveatText(item.caveat, now)] : [];
+  return [used, ...caveat, pace, t("useFirst.openLimits")].join(" ");
 }
 
 /** Card keys (provider ids) with the suggested entries first, in suggestion order; the rest keep theirs. */

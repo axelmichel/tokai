@@ -52,7 +52,7 @@ struct VisibleTeam {
 }
 
 /// The active team's id (sent as [`TEAM_HEADER`]) and its name (the Team row).
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct ActiveTeam {
     pub id: Option<i64>,
     pub name: Option<String>,

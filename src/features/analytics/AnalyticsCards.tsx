@@ -1,25 +1,26 @@
 import { type Accessor, For, type JSX, Show } from "solid-js";
-import {
-  type Column,
-  compact,
-  type ModelRow,
-  modelName,
-  type RangeKey,
-  type sum,
-  type weekGrid,
-} from "../../lib/history";
-import { CARD_TITLES, type CardId, type Lane } from "../../lib/layout";
-import type { Series } from "../../lib/series";
-import type { AnalyticsSection, ProviderUsage, SourceId, UsageHistory } from "../../lib/types";
+import { compact, type ModelRow, modelName, type sum, type weekGrid } from "../../lib/history";
+import type { Column } from "../../lib/historyColumns";
+import { type RangeKey, rangeOf } from "../../lib/historyRanges";
+import { t } from "../../lib/i18n";
+import { type CardId, cardTitle, type Lane } from "../../lib/layout";
+import type { AnalyticsSection, HourBucket, ProviderUsage, SourceId, UsageHistory } from "../../lib/types";
 import "../../styles/layout.css";
+
+import type { Series } from "../../lib/series";
 import { ColumnChart, Heatmap, ModelsTable, ShareBar } from "./Charts";
 import { type CardDragHost, startCardDrag } from "./cardDrag";
 import { LimitsList } from "./LimitsList";
 import LiveCard from "./LiveView";
+import { type LongRange, LongRangeNote } from "./longRange";
+import ResetLog from "./ResetLog";
 
 export type CardData = {
   range: Accessor<RangeKey>;
   rangeText: Accessor<string>;
+  long: LongRange;
+  /** The buckets in range, of the picked source. */
+  slice: Accessor<HourBucket[]>;
   totals: Accessor<ReturnType<typeof sum>>;
   models: Accessor<ModelRow[]>;
   cols: Accessor<Column[]>;
@@ -42,19 +43,19 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
       return (
         <div class="stat-grid">
           <StatTile
-            label={`Tokens, ${d.rangeText()}`}
+            label={t("stat.tokens", { range: d.rangeText() })}
             value={compact(d.totals().tokens)}
-            detail="Input, output and cache writes"
+            detail={t("stat.tokensHint")}
           />
-          <StatTile label="Requests" value={compact(d.totals().requests)} detail="Replies, turns and usage events" />
-          <StatTile label="Cache reads" value={compact(d.totals().cacheRead)} detail="Context reused from cache" />
+          <StatTile label={t("stat.requests")} value={compact(d.totals().requests)} detail={t("stat.requestsHint")} />
+          <StatTile label={t("stat.cache")} value={compact(d.totals().cacheRead)} detail={t("stat.cacheHint")} />
           <StatTile
-            label="Top model"
+            label={t("stat.topModel")}
             value={d.models()[0] ? modelName(d.models()[0].model) : "–"}
             detail={
               d.models()[0] && d.totals().tokens > 0
-                ? `${Math.round((d.models()[0].tokens / d.totals().tokens) * 100)}% of tokens`
-                : "No usage in this range"
+                ? t("stat.topModelShare", { percent: Math.round((d.models()[0].tokens / d.totals().tokens) * 100) })
+                : t("stat.none")
             }
           />
         </div>
@@ -62,15 +63,23 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
     case "tokens":
       return (
         <section class="card">
-          <h2 class="card__title">{d.range() === "today" ? "Tokens by hour" : "Tokens by day"}</h2>
+          <h2 class="card__title">{t(`chart.tokensBy.${rangeOf(d.range()).grain}`)}</h2>
           <ColumnChart cols={d.cols()} sources={d.shownSources()} />
+          <Show when={rangeOf(d.range()).long}>
+            <LongRangeNote
+              long={d.long}
+              range={d.range()}
+              buckets={d.slice()}
+              sources={[...new Set(d.shownSources().map((s) => s.source))]}
+            />
+          </Show>
         </section>
       );
     case "share":
       return (
         <Show when={d.source() === "all" && d.shares().length > 1}>
           <section class="card">
-            <h2 class="card__title">Share of tokens</h2>
+            <h2 class="card__title">{cardTitle("share")}</h2>
             <ShareBar parts={d.shares()} />
           </section>
         </Show>
@@ -78,28 +87,29 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
     case "top-models":
       return (
         <section class="card">
-          <h2 class="card__title">Top models</h2>
+          <h2 class="card__title">{cardTitle("top-models")}</h2>
           <ModelsTable rows={d.models().slice(0, 6)} total={d.totals().tokens} series={d.shownSources()} compactView />
         </section>
       );
     case "heatmap":
       return (
         <section class="card">
-          <h2 class="card__title">When you work</h2>
+          {/* Daily totals keep no hours, so a long range shows the widest one that has them. */}
+          <h2 class="card__title">{rangeOf(d.range()).long ? t("chart.whenRecent") : cardTitle("heatmap")}</h2>
           <Heatmap grid={d.grid()} />
         </section>
       );
     case "limits-now":
       return (
         <section class="card">
-          <h2 class="card__title">Limits now</h2>
+          <h2 class="card__title">{cardTitle("limits-now")}</h2>
           <LimitsList providers={d.providers()} buckets={d.history()?.buckets} />
         </section>
       );
     case "models":
       return (
         <section class="card">
-          <h2 class="card__title">Models, {d.rangeText()}</h2>
+          <h2 class="card__title">{t("chart.modelsIn", { range: d.rangeText() })}</h2>
           <ModelsTable rows={d.models()} total={d.totals().tokens} series={d.shownSources()} />
         </section>
       );
@@ -114,10 +124,12 @@ export function cardFor(card: CardId, d: CardData): JSX.Element {
             )}
           </For>
           <Show when={!d.providers().length}>
-            <p class="analytics__status">No connected provider for this source.</p>
+            <p class="analytics__status">{t("limits.none")}</p>
           </Show>
         </div>
       );
+    case "reset-log":
+      return <ResetLog providers={d.providers()} source={d.source()} now={d.now()} />;
     default:
       return (
         <LiveCard
@@ -153,7 +165,7 @@ export function Board(props: {
             <div
               class="board__item"
               data-card={card}
-              data-title={CARD_TITLES[card]}
+              data-title={cardTitle(card)}
               onPointerDown={(e) => props.edit && startCardDrag(e, card, props.edit)}
             >
               {props.render(card)}
@@ -161,7 +173,7 @@ export function Board(props: {
           )}
         </For>
         <Show when={props.edit && !props.lanes[id].length}>
-          <div class="board__drop">{LANE_HINTS[id]}</div>
+          <div class="board__drop">{t(`layout.drop.${id}`)}</div>
         </Show>
       </div>
     </Show>
@@ -179,13 +191,6 @@ export function Board(props: {
     </div>
   );
 }
-
-const LANE_HINTS: Record<Lane, string> = {
-  top: "Drop a card here: full width, on top",
-  left: "Drop a card here: left column",
-  right: "Drop a card here: right column",
-  bottom: "Drop a card here: full width, below",
-};
 
 function StatTile(props: { label: string; value: string; detail: string }) {
   return (

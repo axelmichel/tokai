@@ -1,4 +1,6 @@
 import { createMemo, createResource, createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { t } from "../../lib/i18n";
+import { language } from "../../lib/language";
 import { releaseList } from "../../lib/updates";
 import { isBrowserPreview } from "../../lib/usage";
 import { buildTour, type Slide, tourSummary } from "../../lib/whatsNewTour";
@@ -35,7 +37,7 @@ function Card(props: { slide: Slide; dir: "next" | "back"; catchUp: boolean; to:
 /** Where the tour is: a bar per page, each one a way to jump there. */
 function Steps(props: { count: number; at: number; onGo: (i: number) => void }) {
   return (
-    <div class="wn-steps" role="tablist" aria-label="Pages">
+    <div class="wn-steps" role="tablist" aria-label={t("whatsNew.pages")}>
       <For each={Array.from({ length: props.count }, (_, i) => i)}>
         {(i) => (
           <button
@@ -43,7 +45,7 @@ function Steps(props: { count: number; at: number; onGo: (i: number) => void }) 
             role="tab"
             class={`wn-step${i < props.at ? " is-done" : ""}${i === props.at ? " is-current" : ""}`}
             aria-selected={i === props.at}
-            aria-label={`Page ${i + 1} of ${props.count}`}
+            aria-label={t("whatsNew.page", { n: i + 1, total: props.count })}
             onClick={() => props.onGo(i)}
           />
         )}
@@ -60,7 +62,7 @@ function Steps(props: { count: number; at: number; onGo: (i: number) => void }) 
  */
 export default function WhatsNew(props: Props) {
   const [list] = createResource(() => releaseList(props.to).catch(() => []));
-  const tour = createMemo(() => buildTour(list() ?? [], props.from, props.to));
+  const tour = createMemo(() => buildTour(list() ?? [], props.from, props.to, language()));
   const slides = () => tour().slides;
   const [touring, setTouring] = createSignal(false);
   const [index, setIndex] = createSignal(0);
@@ -106,7 +108,7 @@ export default function WhatsNew(props: Props) {
           when={touring()}
           fallback={
             <span class="wn-top__brand">
-              <span class="wn-wordmark">tokai</span> · What's new
+              <span class="wn-wordmark">tokai</span> · {t("whatsNew.name")}
             </span>
           }
         >
@@ -115,8 +117,8 @@ export default function WhatsNew(props: Props) {
         <button
           type="button"
           class="wn-close"
-          aria-label="Close What's new"
-          title="Close (Esc)"
+          aria-label={t("whatsNew.close")}
+          title={t("update.closeHint")}
           onClick={props.onClose}
         >
           <CloseIcon />
@@ -138,7 +140,7 @@ export default function WhatsNew(props: Props) {
       >
         <section
           class="wn-stage"
-          aria-label="What's new, one card at a time"
+          aria-label={t("whatsNew.oneByOne")}
           onPointerDown={(e) => (startX = e.clientX)}
           onPointerUp={(e) => {
             const dx = startX === null ? 0 : e.clientX - startX;
@@ -152,15 +154,15 @@ export default function WhatsNew(props: Props) {
             {(s) => <Card slide={s} dir={dir()} catchUp={tour().versions.length > 1} to={props.to} />}
           </Show>
         </section>
-        <nav class="wn-nav" aria-label="What's new">
+        <nav class="wn-nav" aria-label={t("whatsNew.name")}>
           <button type="button" class="wn-nav__back" onClick={back}>
-            Back
+            {t("whatsNew.back")}
           </button>
           <span class="wn-nav__count">
             {index() + 1} / {slides().length}
           </span>
           <button type="button" class={`wn-nav__next${last() ? " is-final" : ""}`} onClick={next}>
-            {last() ? "Start using tokai" : "Next"}
+            {t(last() ? "whatsNew.start" : "whatsNew.next")}
           </button>
         </nav>
       </Show>

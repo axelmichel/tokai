@@ -71,6 +71,18 @@ pub(super) fn keep_login_item(tray: &str, item: CheckMenuItem<tauri::Wry>) {
         .insert(tray.to_string(), item);
 }
 
+/// The language changed: "Start at login" in the new one, in every tray menu.
+pub(super) fn relabel() {
+    let title = crate::text::t("tray.login", &[]);
+    for item in LOGIN_ITEMS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .values()
+    {
+        let _ = item.set_text(&title);
+    }
+}
+
 /// Shows or hides the icon, saves the choice, and moves the panel to match.
 pub(crate) fn set_show_icon(app: &AppHandle, show: bool) -> Result<TraySettings, String> {
     let bytes = serde_json::to_vec(&Saved { show_icon: show }).map_err(|e| e.to_string())?;

@@ -46,6 +46,11 @@ function setDownload(href, label) {
 
 setDownload(RELEASES, `Download for ${OS_NAMES[os]}`);
 
+// Which system people download for (site/count.js; nothing about the person).
+for (const id of ["download", "download-again"]) {
+  document.getElementById(id)?.addEventListener("click", () => window.tokaiCount?.(`download-${os}`));
+}
+
 fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
   headers: { Accept: "application/vnd.github+json" },
 })
@@ -81,7 +86,10 @@ function select(tab, focus) {
 }
 
 for (const tab of tabs) {
-  tab.addEventListener("click", () => select(tab, false));
+  tab.addEventListener("click", () => {
+    select(tab, false);
+    window.tokaiCount?.(tab.id.replace("tab-", "install-tab-"), true);
+  });
   tab.addEventListener("keydown", (event) => {
     const i = tabs.indexOf(tab);
     const next =
@@ -108,6 +116,7 @@ for (const button of document.querySelectorAll("[data-copy]")) {
   button.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(button.dataset.copy);
+      window.tokaiCount?.(`install-copy-${button.closest("[data-os]")?.dataset.os ?? "other"}`);
       button.textContent = "Copied";
       button.classList.add("is-done");
       if (status) status.textContent = "Install command copied to the clipboard.";

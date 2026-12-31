@@ -1,6 +1,6 @@
 [package]
 name = "tokai"
-version = "1.12.2"
+version = "1.18.0"
 description = "Local-first monitor for Claude Code, Codex and Cursor usage limits"
 authors = ["Richard Zampieri"]
 license = "MIT"
@@ -67,6 +67,12 @@ sha1 = "0.10"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["apple-native"] }
+# Cursor's encrypted sign-in on macOS (Chromium safeStorage v10): its password is in the
+# Keychain ("Cursor Safe Storage"), then PBKDF2-HMAC-SHA1 and AES-128-CBC. Same crates as Linux.
+aes = "0.8"
+cbc = "0.1"
+hmac = "0.12"
+sha1 = "0.10"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Cursor's encrypted sign-in on Windows (Electron safeStorage v10: AES-256-GCM).
@@ -76,8 +82,12 @@ keyring = { version = "3.6", default-features = false, features = ["windows-nati
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
-# The Windows safeStorage tests seal payloads on every platform.
+# The safeStorage tests seal payloads on every platform: Windows (GCM), Linux and macOS (CBC).
 aes-gcm = "0.10"
+aes = "0.8"
+cbc = "0.1"
+hmac = "0.12"
+sha1 = "0.10"
 
 [profile.release]
 codegen-units = 1

@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { ActiveSession } from "./types";
 
 /**
@@ -14,9 +15,12 @@ const MAX_NAMES = 200;
 
 export const sessionKey = (s: Pick<ActiveSession, "source" | "id">) => `${s.source}:${s.id}`;
 
+/** What Rust calls a session with no name of its own. */
+const UNTITLED = "Untitled session";
+
 /** The name to show: the user's own, else the tool's title. */
 export function displayTitle(s: ActiveSession, names: SessionNames): string {
-  return names[sessionKey(s)] ?? s.title;
+  return names[sessionKey(s)] ?? (s.title === UNTITLED ? t("agents.untitled") : s.title);
 }
 
 /** A copy of `names` with `key` renamed; a blank name drops the user's name. */

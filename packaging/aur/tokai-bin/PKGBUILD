@@ -32,8 +32,5 @@ package() {
     rm -r "$icons/256x256@2"
   fi
 
-  # The .deb leaves Categories empty; launchers file it under Utility.
-  sed -i 's/^Categories=$/Categories=Utility;Development;/' "$pkgdir/usr/share/applications/Tokai.desktop"
-
   install -Dm644 "LICENSE-${pkgver}" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

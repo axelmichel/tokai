@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { roundAnalyticsCorners } from "./analyticsCorners";
 import { toggleAnalyticsFullscreen } from "./windowMode";
 
 /** Analytics page zoom (Ctrl/Cmd +, -, 0), saved on this computer. */
@@ -30,6 +31,7 @@ export async function applyZoom(zoom: number): Promise<void> {
   }
   try {
     await getCurrentWebviewWindow().setZoom(zoom);
+    await roundAnalyticsCorners({ zoom });
   } catch {
     // permission or preview shell
   }

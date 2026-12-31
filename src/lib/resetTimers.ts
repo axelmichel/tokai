@@ -1,5 +1,6 @@
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { countdownsOf, countdownTickMs, liveSnapshot, nextResetRefresh } from "./liveResets";
+import { offlineRetryMs, SETTLE_MS, sleptBetween, WAKE_TICK_MS } from "./readAgain";
 import type { UsageSnapshot } from "./types";
 
 const nowSecs = () => Date.now() / 1000;
@@ -40,7 +41,8 @@ export function createLiveSnapshot(snapshot: Accessor<UsageSnapshot>): Accessor<
  * When the panel reads usage again: every `refreshMs` (the user's interval), and also just after
  * the soonest limit reset (#79). Each new snapshot schedules the next reset read, so a reset the
  * provider moves is followed and limits resetting together share one read. A computer asleep at
- * the reset reads on waking.
+ * the reset reads on waking. A read that found no connection is tried again soon, and a wake or the
+ * network coming back reads after a short wait (issue 145, `readAgain.ts`).
  */
 export function createRefreshSchedule(
   refreshMs: Accessor<number>,
@@ -63,5 +65,37 @@ export function createRefreshSchedule(
       Math.max(0, (at - nowSecs()) * 1000),
     );
     onCleanup(() => window.clearTimeout(timer));
+  });
+  let offlineReads = 0;
+  createEffect(() => {
+    if (!snapshot().providers.some((p) => p.offline)) {
+      offlineReads = 0;
+      return;
+    }
+    const timer = window.setTimeout(
+      () => {
+        offlineReads += 1;
+        refresh();
+      },
+      offlineRetryMs(offlineReads, untrack(refreshMs)),
+    );
+    onCleanup(() => window.clearTimeout(timer));
+  });
+  let settle: number | undefined;
+  const readSoon = () => {
+    window.clearTimeout(settle);
+    settle = window.setTimeout(refresh, SETTLE_MS);
+  };
+  let lastTick = Date.now();
+  const tick = window.setInterval(() => {
+    const now = Date.now();
+    if (sleptBetween(lastTick, now)) readSoon();
+    lastTick = now;
+  }, WAKE_TICK_MS);
+  window.addEventListener("online", readSoon);
+  onCleanup(() => {
+    window.clearInterval(tick);
+    window.clearTimeout(settle);
+    window.removeEventListener("online", readSoon);
   });
 }

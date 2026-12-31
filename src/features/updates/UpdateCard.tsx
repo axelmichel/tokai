@@ -1,4 +1,6 @@
 import { createMemo, createResource, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import { t, toldText } from "../../lib/i18n";
+import { decimal, language } from "../../lib/language";
 import { plain, releasesBetween } from "../../lib/releaseNotes";
 import { openWhatsNew } from "../../lib/takeover";
 import {
@@ -13,6 +15,7 @@ import {
   waitingUpdate,
 } from "../../lib/updates";
 import { dragFromBar } from "../../lib/windowMode";
+import { Branded, type BrandedText } from "../whatsnew/Branded";
 import { Aurora, Burst, Odometer } from "../whatsnew/fx";
 import { ArrowOut, CloseIcon } from "../whatsnew/Slides";
 import "../../styles/whats-new.css";
@@ -20,13 +23,6 @@ import "../../styles/updates.css";
 
 const MB = 1_000_000;
 const SHOWN = 4;
-const TITLES: Record<string, string> = {
-  downloading: "Downloading ",
-  installing: "Installing ",
-  restarting: "Starting ",
-};
-const PASSWORD_NOTE = "Approve the password prompt to finish installing.";
-
 /**
  * The update card: what is waiting, what it brings (the features named in
  * its notes), and one button. The ring fills as it downloads, spins while it
@@ -43,7 +39,7 @@ export default function UpdateCard(props: { onClose: () => void }) {
   const coming = createMemo(() => {
     const u = update();
     if (!u || !list()) return [];
-    return releasesBetween(list() ?? [], u.current, u.version, 10).flatMap(({ notes }) =>
+    return releasesBetween(list() ?? [], u.current, u.version, 10, language()).flatMap(({ notes }) =>
       (notes?.sections ?? [])
         .filter((s) => s.kind === "features")
         .flatMap((s) => s.items)
@@ -70,10 +66,16 @@ export default function UpdateCard(props: { onClose: () => void }) {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drags the window by its top bar, as the panel's header does; nothing to do from the keyboard */}
       <header class="wn-top" onMouseDown={dragFromBar}>
         <span class="wn-top__brand">
-          <span class="wn-wordmark">tokai</span> · Update
+          <span class="wn-wordmark">tokai</span> · {t("update.brand")}
         </span>
         <Show when={!updateBusy()}>
-          <button type="button" class="wn-close" aria-label="Close" title="Close (Esc)" onClick={props.onClose}>
+          <button
+            type="button"
+            class="wn-close"
+            aria-label={t("update.close")}
+            title={t("update.closeHint")}
+            onClick={props.onClose}
+          >
             <CloseIcon />
           </button>
         </Show>
@@ -114,7 +116,7 @@ export default function UpdateCard(props: { onClose: () => void }) {
         <div class="up-orb__center" aria-live="polite">
           <Switch>
             <Match when={updateState().phase === "checking"}>
-              <span class="up-orb__kicker">Checking GitHub</span>
+              <span class="up-orb__kicker">{t("update.checking")}</span>
               <span class="up-dots" aria-hidden="true">
                 <i />
                 <i />
@@ -125,7 +127,7 @@ export default function UpdateCard(props: { onClose: () => void }) {
               <svg class="up-check" viewBox="0 0 48 48" width="46" height="46" aria-hidden="true">
                 <path d="M13 25 21 33 36 16" pathLength="1" />
               </svg>
-              <span class="up-orb__kicker">Up to date</span>
+              <span class="up-orb__kicker">{t("update.upToDate")}</span>
             </Match>
             <Match when={updateState().phase === "failed" && !update()}>
               <span class="up-orb__big up-orb__big--warn">!</span>
@@ -135,21 +137,21 @@ export default function UpdateCard(props: { onClose: () => void }) {
               <span class="up-orb__kicker">{downloaded()}</span>
             </Match>
             <Match when={updateState().phase === "installing"}>
-              <span class="up-orb__kicker">Installing</span>
+              <span class="up-orb__kicker">{t("update.installing")}</span>
               <span class="up-orb__version">{update()?.version}</span>
             </Match>
             <Match when={updateState().phase === "restarting"}>
-              <span class="up-orb__kicker">Restarting</span>
+              <span class="up-orb__kicker">{t("update.restarting")}</span>
               <span class="up-orb__version">{update()?.version}</span>
             </Match>
             <Match when={update()}>
               {(u) => (
                 <>
-                  <span class="up-orb__kicker">New version</span>
+                  <span class="up-orb__kicker">{t("update.newVersion")}</span>
                   <span class="up-orb__version">
                     <Odometer from={u().current} to={u().version} delay={150} />
                   </span>
-                  <span class="up-orb__from">from {u().current}</span>
+                  <span class="up-orb__from">{t("update.from", { version: u().current })}</span>
                 </>
               )}
             </Match>
@@ -160,39 +162,31 @@ export default function UpdateCard(props: { onClose: () => void }) {
       <div class="up-body">
         <Switch>
           <Match when={updateState().phase === "checking"}>
-            <h2 class="up-title">Looking for a new version</h2>
-            <p class="up-sub">Tokai reads one small public file from GitHub.</p>
+            <h2 class="up-title">{t("update.looking")}</h2>
+            <p class="up-sub">{t("update.looking.sub")}</p>
           </Match>
           <Match when={updateState().phase === "current"}>
-            <h2 class="up-title">You're up to date</h2>
+            <h2 class="up-title">{t("update.current")}</h2>
             <p class="up-sub">
-              <span class="wn-wordmark">tokai</span> {__APP_VERSION__} is the latest version.
+              <Branded text="update.current.sub" version={__APP_VERSION__} />
             </p>
           </Match>
           <Match when={updateState().phase === "failed" && !update()}>
-            <h2 class="up-title">Could not check</h2>
+            <h2 class="up-title">{t("update.checkFailed")}</h2>
             <p class="up-sub up-sub--warn">{failure()}</p>
           </Match>
           <Match when={update()}>
             {(u) => (
               <>
                 <h2 class="up-title">
-                  {TITLES[updateState().phase] ?? ""}
-                  <span class="wn-wordmark">tokai</span> {u().version}
-                  {updateState().phase === "available" || updateState().phase === "failed" ? " is ready" : ""}
+                  <Branded text={titleOf()} version={u().version} />
                 </h2>
                 <Show when={updateState().phase === "failed"}>
                   <p class="up-sub up-sub--warn">{failure()}</p>
                 </Show>
                 <Show
                   when={coming().length}
-                  fallback={
-                    <p class="up-sub">
-                      {list.loading
-                        ? "Reading what's in it…"
-                        : "Its notes are on GitHub. What's new shows them after the update."}
-                    </p>
-                  }
+                  fallback={<p class="up-sub">{t(list.loading ? "update.readingNotes" : "update.noNotes")}</p>}
                 >
                   <ul class="up-coming">
                     <For each={coming().slice(0, SHOWN)}>
@@ -205,7 +199,7 @@ export default function UpdateCard(props: { onClose: () => void }) {
                     </For>
                     <Show when={coming().length > SHOWN}>
                       <li class="up-coming__more" style={{ "--i": String(SHOWN) }}>
-                        and {coming().length - SHOWN} more
+                        {t("agents.more", { count: coming().length - SHOWN })}
                       </li>
                     </Show>
                   </ul>
@@ -220,28 +214,30 @@ export default function UpdateCard(props: { onClose: () => void }) {
         <Show when={update() && kind()}>
           {(k) => (
             <p class="up-note">
-              {updateState().phase === "installing" && ["deb", "rpm"].includes(k().kind) ? PASSWORD_NOTE : k().note}
+              {updateState().phase === "installing" && ["deb", "rpm"].includes(k().kind)
+                ? t("update.password")
+                : toldText(k().note)}
             </p>
           )}
         </Show>
         <div class="up-buttons">
           <Switch>
             <Match when={updateBusy()}>
-              <span class="up-busy">Don't close Tokai while it updates</span>
+              <span class="up-busy">{t("update.dontClose")}</span>
             </Match>
             <Match when={updateState().phase === "current"}>
               <button type="button" class="wn-btn" onClick={openWhatsNew}>
-                What's new in {__APP_VERSION__}
+                {t("update.whatsNewIn", { version: __APP_VERSION__ })}
               </button>
               <button type="button" class="up-go" onClick={props.onClose}>
-                Done
+                {t("update.done")}
               </button>
             </Match>
             <Match when={update()}>
               {(u) => (
                 <>
                   <button type="button" class="wn-btn" onClick={props.onClose}>
-                    Later
+                    {t("update.later")}
                   </button>
                   <Show
                     when={kind()?.canInstall !== false}
@@ -249,13 +245,13 @@ export default function UpdateCard(props: { onClose: () => void }) {
                       // A pacman copy updates with the system (the note says how); a download would bypass pacman.
                       <Show when={kind()?.kind !== "pacman"}>
                         <button type="button" class="up-go" onClick={() => openPage(githubReleaseUrl(u().version))}>
-                          Download <ArrowOut />
+                          {t("update.download")} <ArrowOut />
                         </button>
                       </Show>
                     }
                   >
                     <button type="button" class="up-go" onClick={() => void installUpdate()}>
-                      {updateState().phase === "failed" ? "Try again" : "Update now"}
+                      {t(updateState().phase === "failed" ? "update.tryAgain" : "update.now")}
                     </button>
                   </Show>
                 </>
@@ -263,11 +259,11 @@ export default function UpdateCard(props: { onClose: () => void }) {
             </Match>
             <Match when={true}>
               <button type="button" class="wn-btn" onClick={props.onClose}>
-                Close
+                {t("update.close")}
               </button>
               <Show when={updateState().phase === "failed"}>
                 <button type="button" class="up-go" onClick={() => void checkForUpdate(true)}>
-                  Try again
+                  {t("update.tryAgain")}
                 </button>
               </Show>
             </Match>
@@ -278,14 +274,21 @@ export default function UpdateCard(props: { onClose: () => void }) {
   );
 }
 
+/** The card's title for what the update is doing. */
+function titleOf(): BrandedText {
+  const { phase } = updateState();
+  if (phase === "downloading" || phase === "installing" || phase === "restarting") return `update.titleOf.${phase}`;
+  return "update.titleOf.available";
+}
+
 function downloaded(): string {
   const s = updateState();
   if (s.phase !== "downloading") return "";
-  const got = (s.downloaded / MB).toFixed(1);
-  return s.total ? `${got} of ${(s.total / MB).toFixed(1)} MB` : `${got} MB`;
+  const got = decimal(s.downloaded / MB, 1);
+  return s.total ? t("update.progress", { got, total: decimal(s.total / MB, 1) }) : `${got} MB`;
 }
 
 function failure(): string {
   const s = updateState();
-  return s.phase === "failed" ? s.message.replace(/^Error:\s*/, "") : "";
+  return s.phase === "failed" ? toldText(s.message.replace(/^Error:\s*/, "")) : "";
 }

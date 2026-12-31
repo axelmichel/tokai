@@ -206,14 +206,11 @@ export function applyTheme(
   root.style.setProperty("--tokai-surface", rgba(layers.surface, alpha));
   // Native popups (a select's open list) cannot be see-through: always the solid panel color.
   root.style.setProperty("--tokai-menu-bg", layers.panel);
-  // Outside the rounded panel and Analytics card. macOS and Windows windows are transparent, so
-  // it stays see-through there and their corners stay round (a browser preview keeps the color).
-  // Linux shapes an opaque window instead, or draws the panel square where it cannot, so there it
-  // is the theme's color unless translucent.
-  root.style.setProperty(
-    "--tokai-window-bg",
-    seeThrough || (!WHOLE_WINDOW_OPACITY && isTauri()) ? "transparent" : layers.panel,
-  );
+  // Outside the rounded panel. The macOS and Windows app windows are transparent, so the desktop
+  // shows past the round corners, solid or not (issue 147). Linux keeps the theme's color (its
+  // window is opaque; an X11 shape cuts the corners), and so does a page in a browser (the demo).
+  const clearOutside = seeThrough || (isTauri() && !WHOLE_WINDOW_OPACITY);
+  root.style.setProperty("--tokai-window-bg", clearOutside ? "transparent" : layers.panel);
   root.classList.toggle("tokai-translucent", appearance.translucent);
   if (WHOLE_WINDOW_OPACITY && isTauri()) {
     void invoke("set_window_opacity", {

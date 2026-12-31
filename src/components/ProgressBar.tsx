@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { t } from "../lib/i18n";
 import { limitPace } from "../lib/limitPace";
 import type { UsageLimit } from "../lib/types";
 import { usageTone } from "../lib/usageTone";
@@ -31,7 +32,7 @@ export default function ProgressBar(props: ProgressBarProps) {
         }}
       />
       <Show when={props.pace != null}>
-        <span class="progress__tick" style={{ left: `${(props.pace ?? 0) * 100}%` }} title="Even pace" />
+        <span class="progress__tick" style={{ left: `${(props.pace ?? 0) * 100}%` }} title={t("panel.evenPace")} />
       </Show>
     </div>
   );

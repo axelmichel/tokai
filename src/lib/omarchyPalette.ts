@@ -7,7 +7,7 @@
  *   text is the theme's text a step toward its background: most themes have no
  *   dimmer text color of their own (or one brighter than their text).
  * - Good / warn / bad (green, amber, red) stay Tokai's own: they mean under 50%,
- *   from 50% and from 80% in the meters and the tray rings, so a theme's muddy
+ *   from 50% and from 80% in the meters, and the pace in the tray rings, so a theme's muddy
  *   green or accent-like red never changes what a limit looks like.
  * - Text needs 4.5:1 and secondary text and the accent 3:1 on the background
  *   and on cards; a color that falls short takes Tokai's instead.

@@ -81,6 +81,7 @@
               <li><a href="#usage">Usage</a></li>
               <li><a href="#live">Live</a></li>
               <li><a href="#models">Models</a></li>
+              <li><a href="#token-speed">Token speed</a></li>
               <li><a href="#limits">Limits</a></li>
             </ol>
           </li>
@@ -98,7 +99,7 @@
             <ol>
               <li><a href="#settings-appearance">Appearance and refresh</a></li>
               <li><a href="#layout">Layout</a></li>
-              <li><a href="#settings-tray">Tray and startup</a></li>
+              <li><a href="#settings-tray">Tray rings</a></li>
               <li><a href="#notifications">Notifications</a></li>
               <li><a href="#phone">On your phone</a></li>
             </ol>
@@ -130,7 +131,9 @@
             <li><a href="#quota">Will this week's limit run out?</a></li>
             <li><a href="#sources">Why doesn't a tool show up?</a></li>
             <li><a href="#checkup">Which settings waste tokens?</a></li>
+            <li><a href="#token-speed">Which model is fastest for me?</a></li>
             <li><a href="#notifications">Can it alert me, also on my phone?</a></li>
+            <li><a href="#language">Does it speak my language?</a></li>
             <li><a href="#mcp">Can my agent ask Tokai?</a></li>
             <li><a href="#linux-desktops">The panel opens in the wrong place on Linux</a></li>
             <li><a href="#how">What does Tokai read and send?</a></li>
@@ -155,12 +158,12 @@
             <h3 id="start-tray-title">Tray, shortcut and start at login</h3>
             <ul>
               <li><strong>With a tray</strong> (Windows, the macOS menu bar, KDE, XFCE, Cinnamon, Ubuntu, or GNOME with the AppIndicator extension), Tokai lives there. Clicking away or the panel's <strong>X</strong> hides it; the tray menu has <strong>Show Tokai</strong>, <strong>Refresh now</strong>, <strong>Open Analytics…</strong>, <strong>Start at login</strong> and <strong>Quit Tokai</strong>. On Windows and macOS a click on the icon also shows or hides the panel; on Linux the icon only opens the menu.</li>
-              <li>The tray tooltip (Windows and macOS) has a line per tool with the same limit as its ring in the panel, when it resets and what kind of reset that is, such as “Claude 42% · resets in 3d 4h (weekly)” or “Codex 3% · resets in 3h 30m (5-hour)”. Any other limit at 80% or more, such as a side pool, is named in parentheses: “Cursor 4% (Grok Bot weekly 94%)”. Windows keeps tooltips short, so with many tools the kinds of reset go first, then the reset times, then the side limits' names (a count such as “(+2 ≥80%)” stays); every tool keeps its figure. A dot appears on the icon when any limit passes 80% (not on macOS). Linux trays show no tooltips, so on Linux the figures are the first, greyed-out entry of the tray menu, with every side limit named.</li>
-              <li><strong>A ring per tool</strong> (off until you turn it on in <strong>Settings → Tray and startup</strong>): each tool you have gets its own tray icon in place of the Tokai icon, with one switch per tool to leave any out. The ring is the tool's weekly limit (monthly on Cursor) and takes the color of that limit's bar in the panel: green under 50%, yellow from 50%, red from 80%. A white notch marks where an even pace would be by the end of today; a ring that is ahead of an even pace turns yellow early. A red <strong>!</strong> appears only while the tool cannot be used, because its main limit or a whole-tool limit (session, 5-hour, weekly) is spent; a full side pool never raises it. On Windows and macOS, rest the pointer on a ring for a card with the tool's status and a row per limit. On Linux, where trays report no hover, the same lines are the first entries of the ring's menu. Every ring's menu has the same actions as the Tokai icon's.</li>
+              <li>The tray tooltip (Windows and macOS) has a line per tool with the same limit as its ring in the panel, when it resets and what kind of reset that is, such as “Claude 42% · resets in 3d 4h (weekly) · Fri 18:25” or “Codex 3% · resets in 3h 30m (5-hour)”. Any other limit at 80% or more, such as a side pool, is named in parentheses: “Cursor 4% (Grok Bot weekly 94%)”. Windows keeps tooltips short, so with many tools the clock times go first, then the kinds of reset, then the reset times, then the side limits' names (a count such as “(+2 ≥80%)” stays); every tool keeps its figure. A dot appears on the icon when any limit passes 80% (not on macOS). Linux trays show no tooltips, so on Linux the figures are the first, greyed-out entry of the tray menu, with every side limit named.</li>
+              <li><strong>A ring per tool</strong> (off until you turn it on in <strong>Settings → Tray rings</strong>): each tool you have gets its own tray icon in place of the Tokai icon, with one switch per tool to leave any out. The ring is the tool's weekly limit (monthly on Cursor) colored by how fast it burns: green on an even pace, yellow more than 10 points ahead of it, red at twice the even pace once half is used. The limit's bar in the panel shows how full it is instead, so late in a week a ring on pace can stay green while its bar is red; the ring's card says “on pace”. A white notch marks where an even pace would be by the end of today. A red <strong>!</strong> appears only while the tool cannot be used, because its main limit or a whole-tool limit (session, 5-hour, weekly) is spent; a full side pool never raises it. On Windows and macOS, rest the pointer on a ring for a card with the tool's status and a row per limit. On Linux, where trays report no hover, the same lines are the first entries of the ring's menu. Every ring's menu has the same actions as the Tokai icon's.</li>
               <li><strong>Without a tray</strong> (plain GNOME), clicking away minimizes the panel and the <strong>X</strong> quits Tokai.</li>
               <li><strong><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>U</kbd></strong> shows or hides the panel where the desktop lets apps register shortcuts. On Wayland it is not registered: add a custom shortcut in your desktop's settings that runs <code>tokai --toggle</code>.</li>
-              <li><strong>Start at login</strong> is in <strong>Settings → Tray and startup</strong> and a checkbox in the tray menu; both stay in step. With a tray, Tokai then starts quietly there; without one, it opens the panel.</li>
-              <li>Rather not have the icon? Turn off <strong>Show Tokai in the tray</strong> (<strong>menu bar</strong> on macOS) in <strong>Settings → Tray and startup</strong>. Tokai then acts as on a desktop with no tray: clicking away minimizes the panel, the <strong>X</strong> quits, the shortcut still opens it, and on macOS the Dock icon comes back. Turn it on again any time, no restart needed.</li>
+              <li><strong>Start at login</strong> is in <strong>Settings → Essentials</strong> and a checkbox in the tray menu; both stay in step. With a tray, Tokai then starts quietly there; without one, it opens the panel.</li>
+              <li>Rather not have the icon? Turn off <strong>Show Tokai in the tray</strong> (<strong>menu bar</strong> on macOS) in <strong>Settings → Essentials</strong>. Tokai then acts as on a desktop with no tray: clicking away minimizes the panel, the <strong>X</strong> quits, the shortcut still opens it, and on macOS the Dock icon comes back. Turn it on again any time, no restart needed.</li>
             </ul>
           </section>
 
@@ -192,18 +195,19 @@
           <h3 id="panel-header">Header</h3>
           <dl class="terms">
             <div><dt>Version</dt><dd>The version you are running sits beside the <strong>tokai</strong> name, here and in the Analytics top bar. Compare it with the <a href="https://github.com/rsaz/tokai/releases">releases</a> to see whether you are up to date, and quote it when you report a problem.</dd></div>
-            <div><dt>Refresh interval</dt><dd>How often limits are read: 1, 2, 5 (default), 10 or 30 minutes. Claude's live usage is read at most every 3 minutes whatever you pick. On top of that, Tokai reads again a few seconds after any limit resets, so a refilled limit shows at once instead of at the next refresh. Between reads, every “resets in” countdown ticks down on its own, counting seconds in the last minute (“45s”).</dd></div>
+            <div><dt>Refresh interval</dt><dd>How often limits are read: 1, 2, 5 (default), 10 or 30 minutes. Claude's live usage is read at most every 3 minutes whatever you pick. On top of that, Tokai reads again a few seconds after any limit resets, so a refilled limit shows at once instead of at the next refresh. Between reads, every “resets in” countdown ticks down on its own, counting seconds in the last minute (“45s”). Hover a countdown and the time on your clock shows at once, just above the row: <strong>“Resets in 2d 4h · Fri 18:25”</strong>.</dd></div>
             <div><dt>Refresh</dt><dd>Reads every tool again now. A refresh gives each tool up to 60 seconds; one that does not answer in time shows an error and the others carry on.</dd></div>
-            <div><dt>Pin</dt><dd>Pinned, the panel stays on top. Unpinned, it hides when you click elsewhere. On Hyprland, Sway and similar, where focus follows the mouse, it first waits for the pointer to reach it (see <a href="#linux-desktops">Linux desktops</a>).</dd></div>
+            <div><dt>Pin</dt><dd>Pinned, the panel stays on top. Unpinned, it hides when you click elsewhere. On Hyprland, Sway and similar, where focus follows the mouse, it first waits for the pointer to reach it (see <a href="#linux-desktops">Linux desktops</a>). The panel Tokai opens when it starts waits for the pointer on every desktop, so a desktop that finishes starting after Tokai does not hide it before you have seen it.</dd></div>
             <div><dt>X</dt><dd>Hides to the tray when there is one (the first time, a notification says where Tokai went); otherwise it quits.</dd></div>
           </dl>
           <p>The panel opens at the bottom-right of your main screen and grows upward as tabs change. Drag the header to move it, to any screen: from then on its top edge stays put (the tabs stay under your pointer) and it opens there again, after Analytics and after hiding, until Tokai restarts. If that screen is unplugged, it goes back to the bottom-right.</p>
+          <p>The bottom row has <strong>Open Analytics…</strong>, the <a href="#language">language</a> button and <a href="#analytics">Share Tokai</a>.</p>
 
           <h3 id="panel-tabs">Tabs</h3>
           <p><strong>All</strong>, plus one tab per tool you have (Claude, Codex, Cursor, OpenCode, agy). A tool that is not set up gets no tab. With four or more tool tabs, the ones you are not on shrink to their logo.</p>
 
           <h3 id="panel-all">The All tab</h3>
-          <p>One card per tool. Click a card's name to open its tab.</p>
+          <p>One card per tool. Click a card's name to open its tab. The <strong>globe</strong> beside it opens that tool's own usage page in your browser, where limits, credits and resets are changed; Tokai itself only shows them. The same globe is on each tool's tab and in <a href="#limits">Limits</a>.</p>
           <ul>
             <li>The first line shows the account type (Individual, Team, Enterprise, API) and the plan.</li>
             <li>Each <strong>limit</strong> is one line: a bar, the percent used, and when it resets (or its spend, like “$312 / $400”). Bars turn yellow at 50% and red at 80%.</li>
@@ -211,7 +215,7 @@
             <li><strong>Limit reached</strong> appears beside a tool's name while the tool cannot be used: its main limit or a whole-tool limit (session, 5-hour, weekly) is spent. When the reset time is known it says when the tool is back, on your clock: <strong>“Limit reached · back at 18:25”</strong> later today, <strong>“back Fri 18:25”</strong> within the week, <strong>“back Dec 29”</strong> further out. Hover it for which limit and the countdown. A full side pool, such as Fable weekly, never shows it.</li>
             <li>Counts and balances without a cap, such as <strong>Credits</strong> and <strong>Limit resets</strong>, are values, not bars, under a divider. <strong>Limit resets</strong> shows the resets you have banked and when the next one expires: “2 · expires in 5d”.</li>
             <li>An <strong>API</strong> line appears when the account also has API billing. It is a separate wallet and never part of the plan's percent. On its own it shows the credit your plan includes (Max $100, Ultra $200 a month). Paste a Console Admin key under <strong>Settings → Claude Console spend</strong> and it shows this month's spend: a bar against the included credit (“$37.20 / $200 this month”), or the amount alone on a plan with none. Anthropic's cost data runs a few hours behind, so Tokai reads it at most every 15 minutes. If the key cannot read spend, the line says why instead of showing 0%.</li>
-            <li><strong>Use … now:</strong> with two or more tools, a line above the cards names the one to use now: it has room on its main limit (weekly, or the plan’s monthly pools on Cursor), and among limits resetting within a week the soonest reset comes first: “Use Codex now · 40% left · resets in 6h”. A second line names that limit, a nearly full side limit, and what to use next or when a spent tool comes back: “Cursor models · Grok Bot weekly full, resets in 3h · Next: Claude”. A full side pool never hides the whole tool. Its card is marked <strong>Use now</strong>. The tooltip adds an estimate of how much would go unused at the pace so far. A tool at 100% right now or failing to refresh is never suggested. Click it for Analytics → Limits.</li>
+            <li><strong>Use … now:</strong> with two or more tools, a line above the cards names the one to use now: it has room on its main limit (weekly, or the plan’s monthly pools on Cursor), and among limits resetting within a week the soonest reset comes first: “Use Codex now”. A second line says what to use next, “Next: Claude”, or when a spent tool comes back, “Next: Claude, back in 2h”. The figures are on the cards below. Hover the line for that limit’s figures, a nearly full side limit (“Grok Bot weekly is full, resets in 3h”) and an estimate of how much would go unused at the pace so far. A full side pool never hides the whole tool. Its card is marked <strong>Use now</strong>. A tool at 100% right now or failing to refresh is never suggested. Click it for Analytics → Limits.</li>
           </ul>
 
           <h3 id="panel-tool">A tool's tab</h3>
@@ -236,12 +240,13 @@
         <section id="analytics" aria-labelledby="analytics-title">
           <h2 id="analytics-title">Analytics<a class="anchor" href="#analytics" aria-label="Link to this section">#</a></h2>
           <p>The Analytics window has four tabs at the top: <strong>Analytics</strong>, <strong>Checkup</strong>, <strong>Sources</strong> and <strong>Settings</strong>. <strong>‹ Panel</strong>, at the top left, returns to the quick panel.</p>
-          <p>It is a normal window: drag its edges to resize it (down to 720×480), or use <strong>minimize</strong>, <strong>maximize</strong> and <strong>close</strong> at the top right. Close does what the panel's X does: back to the tray when there is one, otherwise it quits. <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd> zoom it (the zoom is kept for next time), and <kbd>F11</kbd> toggles full screen. <strong>‹ Panel</strong> leaves full screen and maximize first.</p>
+          <p>It is a normal window: drag its edges to resize it (down to 720×480), or use <strong>minimize</strong>, <strong>maximize</strong> and <strong>close</strong> at the top right. Close does what the panel's X does: back to the tray when there is one, otherwise it quits. <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>+</kbd>, <kbd>−</kbd> and <kbd>0</kbd> zoom it (the zoom is kept for next time), and <kbd>F11</kbd> toggles full screen. <strong>‹ Panel</strong> leaves full screen and maximize first. It opens the way you left it, with the same size and place, and maximized if it was; the first time it opens in the middle of the screen at 1120×760. If the screen it was on is gone, it opens on your main one. Full screen is never kept.</p>
           <dl class="terms">
             <div><dt>Sources</dt><dd>The left column filters every view to one tool, or <strong>All Sources</strong>. Tools you have come first; tools that are not set up follow, muted with a hollow dot, and clicking one opens <a href="#sources">Sources</a> with its setup step. Charts and legends list only the tools you have (set up, or with tokens in the range).</dd></div>
             <div><dt>Views</dt><dd><a href="#usage">Usage</a>, <a href="#live">Live</a>, <a href="#models">Models</a> and <a href="#limits">Limits</a>. Pin a view to open on it, and drag cards around in <a href="#layout">Edit layout</a>.</dd></div>
             <div><dt>Narrow window</dt><dd>Below about 980 px wide the left column folds away. A <strong>Sources &amp; views</strong> button above the title opens it as a drawer; picking anything, <kbd>Esc</kbd> or a click beside it closes it again.</dd></div>
-            <div><dt>Range</dt><dd><strong>Today</strong>, <strong>7D</strong> (default) or <strong>30D</strong>, counted from your local midnight: 7D is today and the six days before. Live and Limits always show now, so they have no range, unless you move a card that uses one there.</dd></div>
+            <div><dt>Share Tokai</dt><dd>At the foot of the left column, and on the share button beside the panel's <strong>Open Analytics…</strong>. <strong>Copy install link</strong> copies the install page, where each person picks their system; <strong>Copy message</strong> copies a short note for a chat; <strong>Copy agent prompt</strong> copies a prompt that has a coding agent install Tokai, showing each command first. It only copies text: nothing is sent or opened.</dd></div>
+            <div><dt>Range</dt><dd><strong>Today</strong>, <strong>7D</strong> (default), <strong>30D</strong>, <strong>90D</strong>, <strong>12M</strong> or <strong>24M</strong>, counted from your local midnight: 7D is today and the six days before. The long ranges start on a whole week or month, so 90D is 13 weeks (see <a href="#usage">Usage</a>). Live and Limits always show now, so they have no range, unless you move a card that uses one there.</dd></div>
             <div><dt>Sync</dt><dd>Reads limits and token history again. History is also read when Analytics opens and every 5 minutes while it stays open.</dd></div>
             <div><dt>Updated</dt><dd>When the data was last read, plus a note when a tool's history could not be read (its last good read stays).</dd></div>
             <div><dt>Confidence</dt><dd>The footer: <em>high</em> when every limit is live, lower when one is a saved copy. Tools you do not have never lower it.</dd></div>
@@ -260,30 +265,34 @@
               <div><dt>Requests</dt><dd>Model replies: assistant replies for Claude and OpenCode, turns for Codex, model calls for Antigravity, usage events for Cursor.</dd></div>
               <div><dt>Cache reads</dt><dd>Context reused from the cache.</dd></div>
               <div><dt>Top model</dt><dd>The model with the most tokens, and its share.</dd></div>
-              <div><dt>Tokens by day</dt><dd>One column per day (per hour on Today), stacked by tool. Hover a column for each tool's figure.</dd></div>
+              <div><dt>Tokens by day</dt><dd>One column per day, stacked by tool: per hour on Today, per week on 90D and 12M, per month on 24M. Hover a column for each tool's figure.</dd></div>
               <div><dt>Share of tokens</dt><dd>Each tool's part of the total, when two or more have tokens.</dd></div>
               <div><dt>Top models</dt><dd>The six biggest models: requests, tokens and share.</dd></div>
-              <div><dt>When you work</dt><dd>A weekday-by-hour heatmap, shaded against your busiest hour.</dd></div>
+              <div><dt>When you work</dt><dd>A weekday-by-hour heatmap, shaded against your busiest hour. On 90D, 12M and 24M it shows the last 30 days, because daily totals hold no hours.</dd></div>
               <div><dt>Limits now</dt><dd>The same limit list as the <a href="#limits">Limits</a> view.</dd></div>
             </dl>
+            <h4 id="long-ranges">90 days, 12 and 24 months</h4>
+            <p>The first time you pick a long range, Tokai reads each tool's older records once, in the background, and says how far it is under the chart. Cursor's come from your account month by month, so a long history can take a minute. After that, long ranges open at once.</p>
+            <p>The line under the chart names the first day on record for a tool that starts inside the range. Claude Code deletes its own logs after 30 days unless you changed that, so its chart starts with what is still there and grows from then on: Tokai saves <a href="#sends-stores">daily totals</a> while it runs.</p>
           </section>
 
           <section id="live" aria-labelledby="live-title">
             <h3 id="live-title">Live<a class="anchor" href="#live" aria-label="Link to this section">#</a></h3>
             <p>What is burning right now, and where each weekly limit is heading.</p>
             <figure class="shot">
-              <img src="../img/live.png" width="1120" height="1560" alt="Live view: burn-rate gauge, weekly quota chart, active agents and agent peaks" loading="lazy">
+              <img src="../img/live.png" width="1120" height="1982" alt="Live view: a burn gauge with a needle per tool, weekly quota chart, active agents, agent hours and agent peaks" loading="lazy">
             </figure>
 
             <h4 id="burn-rate">Burn rate</h4>
-            <p>How fast you are using a weekly limit, against the pace that would last exactly until it resets. With more than one limit to show, pick one at the top right.</p>
+            <p>How fast you are using a weekly limit, against the pace that would last exactly until it resets. With one tool picked in the sidebar you see that tool's gauge; when it has several limits, pick one from the list at the top of the card.</p>
             <ul>
               <li><strong>%/h</strong> is your current use of the limit per hour. Tokai measures your tokens over the last hour or so and converts them to percent with the ratio between the limit's live percent and the tokens it measured since the week started.</li>
               <li><strong>ideal</strong> is what is left divided by the hours to the reset.</li>
               <li>The chip, such as <strong>“4.1× the sustainable pace”</strong>, is the one divided by the other: green at or under 1×, yellow above, red above 2×.</li>
             </ul>
             <p>It is an estimate, labelled as one.</p>
-            <p><strong>Cursor</strong> bills monthly and has several limits (Cursor models, Other models, Grok Bot weekly), each picked on its own, with Cursor or with All Sources picked in the sidebar. Cursor's records do not say which limit a token counted against, so its gauge comes from the meter alone: <strong>%/h</strong> is the average since the limit's window began, with no tokens per hour.</p>
+            <p>With <strong>All Sources</strong> picked, every tool has its own needle on one gauge, in the tool's color. Tools reset at different times, so a needle shows how many times its own sustainable pace a tool burns, not %/h. <strong>1×</strong> is the mark at the top: left of it a tool lasts to its reset, right of it the tool runs out first. The scale ends at 10×, and a needle past it stops there. The legend has each tool's true figure and its %/h. A tool whose limit is spent, unused or not measurable yet gets no needle, and the legend says why.</p>
+            <p><strong>Cursor</strong> bills monthly and has several limits (Cursor models, Other models, Grok Bot weekly), each picked on its own with Cursor picked in the sidebar. With All Sources, its needle is the limit burning fastest against its pace, named in the legend. Cursor's records do not say which limit a token counted against, so its gauge comes from the meter alone: <strong>%/h</strong> is the average since the limit's window began, with no tokens per hour.</p>
 
             <h4 id="quota">Quota</h4>
             <p>Every tool's weekly limit, and each of Cursor's limits, on a calendar from 0 to 100%:</p>
@@ -306,8 +315,8 @@
             <dl class="terms">
               <div><dt>Session</dt><dd>The name the tool gave it (or your first prompt), the tool, its project folder, and any flags.</dd></div>
               <div><dt>Model</dt><dd>The model of its last turn.</dd></div>
-              <div><dt>Burn share</dt><dd>Its part of the last hour's tokens across the sessions listed.</dd></div>
-              <div><dt>Context</dt><dd>Input and cache tokens the last turn read: the size of what every turn re-reads.</dd></div>
+              <div><dt>Burn share</dt><dd>Its part of the last hour's tokens across the sessions listed. A Claude Code session includes the subagents it started; Codex and OpenCode subagents have rows of their own. Hover it for the tokens.</dd></div>
+              <div><dt>Context · speed</dt><dd>Input and cache tokens the last turn read (the size of what every turn re-reads), then the <a href="#token-speed">speed</a> of its newest timed turn, such as <strong>206K · 48 t/s</strong>. Hover it for the last turn, the recent average and the tokens per minute of the last 5 minutes. The speed fades after 2 minutes with no new turn; Cursor and Antigravity show a dash.</dd></div>
               <div><dt>Age, Idle</dt><dd>Since its first and its last turn.</dd></div>
             </dl>
             <p><strong>Flags</strong> mark sessions that waste tokens. Click one to copy a prompt that tells an agent how to fix it.</p>
@@ -332,29 +341,89 @@
               <img src="../img/subagents.png" width="850" height="602" alt="Active agents with a session's two subagents listed, and the Caller reads, Large context and Long-lived flags" loading="lazy">
             </figure>
 
+            <h4 id="agent-hours">Agent hours</h4>
+            <p>When your agents were working and when they were idle, for the last 7 days, each on a 24-hour clock.</p>
+            <ul>
+              <li><strong>Working</strong> runs from the moment you send a prompt to the agent's last step, tools included. <strong>Idle</strong> is all the other time in the 24 hours, nights too. Today counts up to now.</li>
+              <li>Each row has the hours worked and their share of the day; at the top are the average day (finished days only) and the share of the whole time. Agents working at the same time count once.</li>
+              <li>It measures the agents, not you: it never guesses why nobody sent a prompt.</li>
+              <li>A question the agent asks, or a plan it wants approved, is idle until you answer. A single step longer than 30 minutes is not counted, because the records cannot tell a slow tool from a permission prompt left open or a computer asleep.</li>
+              <li>Measured for Claude Code and Codex, subagents included, and OpenCode. Cursor and Antigravity keep no records it could use, so they say <strong>Not measured</strong>.</li>
+            </ul>
+
             <h4>Agent peaks</h4>
             <p>The most Claude Code and Codex sessions you had running at once, for each of the last 30 days, and the highest peak with its time. A session counts as running for 30 minutes after each turn; Claude's subagents are not counted as sessions of their own.</p>
           </section>
 
           <section id="models" aria-labelledby="models-title">
             <h3 id="models-title">Models<a class="anchor" href="#models" aria-label="Link to this section">#</a></h3>
-            <p>Every model you used in the range, one row per tool and model: requests, input, output, cache writes, cache reads, tokens and share of the total, biggest first.</p>
+            <p>Every model you used in the range, one row per tool and model: requests, input, output, cache writes, cache reads, <strong>Avg tok/s</strong> (see <a href="#token-speed">Token speed</a>), tokens and share of the total, biggest first.</p>
             <figure class="shot">
-              <img src="../img/models.png" width="1120" height="560" alt="Analytics, Models view: every model's requests, input, output, cache writes and cache reads" loading="lazy">
+              <img src="../img/models.png" width="1120" height="612" alt="Analytics, Models view: every model's requests, input, output, cache writes, cache reads and average tokens per second" loading="lazy">
             </figure>
+          </section>
+
+          <section id="token-speed" aria-labelledby="token-speed-title">
+            <h3 id="token-speed-title">Token speed<a class="anchor" href="#token-speed" aria-label="Link to this section">#</a></h3>
+            <p>How fast your models write, measured on your own work. It is part of <strong>tokenmaxxing</strong>, getting the most out of every token and every limit: it shows which model gives you output fastest, and when a session slows down because its context has grown (time to start a fresh one).</p>
+            <p><strong>tok/s</strong> is a turn's output tokens over the time from the prompt or tool result it answers to the end of the reply. A tool's own run time is never in it. It is <strong>end to end</strong>: the wait for the first token is included, so it is the speed you actually get, lower than a model's raw decoding speed.</p>
+            <figure class="diagram">
+              <svg viewBox="0 0 760 200" role="img" aria-label="A turn runs from the prompt or tool result to the model's last output. Codex writes its token count after the tool has run, so the token count closes the turn but never times it.">
+                <defs><marker id="ts-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--color-accent)"/></marker></defs>
+                <g font-size="13" fill="currentColor" font-family="var(--font-body)">
+                  <text x="0" y="62" font-weight="600">Claude Code</text>
+                  <line x1="120" y1="58" x2="750" y2="58" stroke="var(--color-rule)"/>
+                  <circle cx="140" cy="58" r="6" fill="var(--color-ink-2)"/><text x="140" y="86" text-anchor="middle" font-size="11">prompt</text>
+                  <rect x="300" y="50" width="10" height="16" rx="3" fill="var(--color-accent)"/><rect x="360" y="50" width="10" height="16" rx="3" fill="var(--color-accent)"/><rect x="420" y="50" width="10" height="16" rx="3" fill="var(--color-accent)"/>
+                  <text x="365" y="86" text-anchor="middle" font-size="11">one reply, three lines</text>
+                  <rect x="430" y="55" width="170" height="6" rx="3" fill="var(--color-rule)"/><text x="515" y="44" text-anchor="middle" font-size="11" fill="var(--color-muted)">tool runs</text>
+                  <circle cx="610" cy="58" r="6" fill="var(--color-ink-2)"/><text x="610" y="86" text-anchor="middle" font-size="11">tool result</text>
+                  <line x1="146" y1="24" x2="424" y2="24" stroke="var(--color-accent)" stroke-width="2" marker-start="url(#ts-arrow)" marker-end="url(#ts-arrow)"/>
+                  <text x="285" y="16" text-anchor="middle" font-size="12" fill="var(--color-accent)">turn</text>
+                  <text x="0" y="162" font-weight="600">Codex</text>
+                  <line x1="120" y1="158" x2="750" y2="158" stroke="var(--color-rule)"/>
+                  <circle cx="140" cy="158" r="6" fill="var(--color-ink-2)"/><text x="140" y="186" text-anchor="middle" font-size="11">prompt</text>
+                  <rect x="320" y="150" width="10" height="16" rx="3" fill="var(--color-accent)"/><rect x="420" y="150" width="10" height="16" rx="3" fill="var(--color-accent)"/>
+                  <text x="375" y="186" text-anchor="middle" font-size="11">reasoning, tool call</text>
+                  <rect x="430" y="155" width="170" height="6" rx="3" fill="var(--color-rule)"/><text x="515" y="144" text-anchor="middle" font-size="11" fill="var(--color-muted)">tool runs</text>
+                  <circle cx="610" cy="158" r="6" fill="var(--color-ink-2)"/><text x="610" y="186" text-anchor="middle" font-size="11">tool output</text>
+                  <rect x="660" y="148" width="12" height="20" rx="3" fill="var(--color-error)"/><text x="680" y="140" text-anchor="middle" font-size="11" fill="var(--color-error)">token_count</text>
+                  <line x1="146" y1="124" x2="424" y2="124" stroke="var(--color-accent)" stroke-width="2" marker-start="url(#ts-arrow)" marker-end="url(#ts-arrow)"/>
+                  <text x="285" y="116" text-anchor="middle" font-size="12" fill="var(--color-accent)">turn</text>
+                </g>
+              </svg>
+              <figcaption>A turn ends at the model's last output. Codex writes its token count only after the tool has run, so it closes the turn but never times it.</figcaption>
+            </figure>
+            <ul>
+              <li><strong>Where it shows:</strong> <a href="#active-agents">Active agents</a> in Live (the newest turn of each session) and the <strong>Avg tok/s</strong> column in <a href="#models">Models</a> (each model over the range).</li>
+              <li><strong>Which tools:</strong> Claude Code, Codex and OpenCode, whose records say when a reply started and ended. Cursor and Antigravity show a dash, never an estimate.</li>
+              <li><strong>Noise left out:</strong> turns under 20 output tokens or of at most 0.1 s, such as tool acknowledgements. Their tokens still count everywhere else.</li>
+              <li><strong>Averages weight by time:</strong> all output over all time, so a burst of short replies cannot pull a model's figure up.</li>
+              <li><strong>Reading it:</strong> a drop in one session usually means a larger context or longer reasoning; a drop in every session at once is the provider.</li>
+            </ul>
+            <p>Every rule, with diagrams of the reader: <a href="https://github.com/rsaz/tokai/blob/main/docs/token-speed.md">docs/token-speed.md</a>.</p>
           </section>
 
           <section id="limits" aria-labelledby="limits-title">
             <h3 id="limits-title">Limits<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h3>
             <p>Every limit of every tool, with more detail than the panel.</p>
             <figure class="shot">
-              <img src="../img/limits.png" width="1120" height="1060" alt="Analytics, Limits view: each limit with an even-pace marker, ahead-of-pace warnings and run-out estimates" loading="lazy">
+              <img src="../img/limits.png" width="1120" height="1442" alt="Analytics, Limits view: each limit with an even-pace marker, ahead-of-pace warnings and run-out estimates, and what each limit had left at each reset" loading="lazy">
             </figure>
             <ul>
+              <li>The <strong>globe</strong> beside a tool's name opens its own usage page in your browser. Hover a “resets in” and the time on your clock shows at once, just above the row.</li>
               <li>The small tick on a bar is <strong>even pace</strong>: how much of the window has gone by. A bar past its tick is burning faster than the window. The quick panel's bars carry the same mark.</li>
               <li><strong>▲ Ahead of pace</strong> appears when use is more than 10 points ahead of the tick. <strong>■ Limit reached</strong> at 100%.</li>
               <li>When a limit is ahead and would run out before it resets, a line says <strong>“At this pace (estimated): runs out in ~1d 4h, before the reset”</strong>. A weekly limit with measured tokens uses your last 24 hours; any other limit uses its own average since the window started.</li>
               <li><strong>Limit resets</strong> show as expiry bars: each banked reset fills as its lifetime runs out, with “expires in 3d 4h” and the grant's title.</li>
+            </ul>
+
+            <h4 id="left-at-reset">Left at each reset</h4>
+            <p>How much of each limit was still unused when it reset, for its last 12 resets, and the average. A tall column means a lot went unused: the plan may be bigger than you need. Hover a column for the date and the figures.</p>
+            <ul>
+              <li>No tool keeps its past limits, so Tokai writes them down itself, starting with version 1.17.0. Until a limit resets for the first time, the card says which one resets next.</li>
+              <li>Nothing is guessed. If the last reading was long before the reset, the column is faded and says <strong>“at most 18% left”</strong>, and stays out of the average. A reset while Tokai was not running is a dotted gap.</li>
+              <li>Limits are never averaged together, and money (credits, on-demand spend) is left out.</li>
             </ul>
           </section>
         </section>
@@ -396,6 +465,7 @@
               <li>For Claude Code, Tokai looks in <code>settings.json</code>'s <code>env</code> block first, then at <code>autoCompactWindow</code>, and only then at the <code>CLAUDE_CODE_*</code> variables Tokai itself was started with (which may not be your shell's).</li>
               <li>A context limit below the target passes: compacting earlier only saves more.</li>
               <li>A file Tokai cannot parse is named, and that tool's checks are skipped.</li>
+              <li>A tool you do not use is left out: not signed in, and no tokens in its recent records. Its old settings file then counts nowhere, neither in the summary and the dot on the Checkup tab nor in Auto Fix, and one line says the tool is not connected.</li>
             </ul>
           </section>
 
@@ -463,7 +533,7 @@
           </figure>
           <dl class="terms">
             <div><dt>Connected</dt><dd>Read successfully. The card lists the account, where its limits come from and when they were last read, where its token history comes from, the sign-in file it reads (read-only), and the data quality.</dd></div>
-            <div><dt>Not connected</dt><dd>Not installed or not signed in. The card shows the steps, such as “Install Codex, then run <code>codex login</code>”. Tokai picks the tool up on the next refresh.</dd></div>
+            <div><dt>Not connected</dt><dd>Not installed or not signed in. The card shows the steps and the tool’s sign-in command, such as <code>codex login</code> or <code>claude auth login</code>, with a <strong>Copy</strong> button: paste it into a terminal. Tokai only shows it; it never runs it. Tokai picks the tool up on the next refresh.</dd></div>
             <div><dt>Needs attention</dt><dd>Set up, but the last read failed. The reason is shown, and the last figures stay in the panel.</dd></div>
           </dl>
           <p><strong>Data quality</strong> is <em>high</em> for figures read live, <em>medium</em> for a recent saved copy, and <em>low</em> for an older one. On macOS the page also reminds you to choose <strong>Always Allow</strong> when the Keychain asks about Claude Code's sign-in.</p>
@@ -472,38 +542,56 @@
         <!-- ================================================================ -->
         <section id="settings" aria-labelledby="settings-title">
           <h2 id="settings-title">Settings and alerts<a class="anchor" href="#settings" aria-label="Link to this section">#</a></h2>
-          <p>Saved on your computer; changes apply right away.</p>
+          <p>Saved on your computer; changes apply right away. The search field at the top (<kbd>Ctrl</kbd>+<kbd>F</kbd>, <kbd>⌘</kbd>+<kbd>F</kbd> on macOS, or <kbd>/</kbd>) finds any setting by its name, its description or a word you might use for it (“autostart”, “transparency”), in your language or in English, and a link per section jumps to it. The sections come most-used first: Essentials, Notifications, Appearance, Tray rings, Layout, Console spend, Updates and Your data.</p>
           <figure class="shot">
-            <img src="../img/settings.png" width="1120" height="1060" alt="Settings: refresh and notifications, each alert with its own switch" loading="lazy">
+            <img src="../img/settings.png" width="1120" height="1060" alt="Settings: the search field and section links, Essentials first, then notifications with each alert on its own switch" loading="lazy">
           </figure>
 
-          <h3 id="settings-appearance">Appearance and refresh</h3>
+          <h3 id="settings-essentials">Essentials</h3>
+          <ul>
+            <li><strong>Start at login</strong>, the same switch as in the tray menu.</li>
+            <li><strong>Show Tokai in the tray</strong> (menu bar on macOS), on by default. Off, Tokai acts as on a desktop with no tray.</li>
+            <li><strong>Language:</strong> the same choice as the panel's language button (see <a href="#language">Languages</a>).</li>
+            <li><strong>Read usage every</strong> 1 to 30 minutes, the same as the panel's selector. Tokai also reads right after a limit resets, whatever you pick.</li>
+            <li><strong>Open on:</strong> the view Tokai shows when it starts: any panel tab (All, Claude, Codex, Cursor, OpenCode, Antigravity) or any Analytics view (Usage, Live, Models, Limits, Checkup, Sources, Settings). All is the default. A pinned tool you do not have falls back to All; a login start stays hidden in the tray.</li>
+          </ul>
+
+          <h3 id="language">Languages</h3>
+          <p>Tokai speaks <strong>English</strong>, <strong>Português (Brasil)</strong> and <strong>Español</strong>. It starts in English. Pick another with the button showing <strong>EN</strong> in the panel's bottom row, between <strong>Open Analytics…</strong> and Share, or in <strong>Settings → Essentials → Language</strong>. On a computer set to Portuguese or Spanish, the panel offers the switch once.</p>
+          <figure class="shot shot--narrow">
+            <img src="../img/language.png" width="384" height="784" alt="The quick panel in Portuguese, with the language menu open in the bottom row: English, Português (Brasil) and Español" loading="lazy">
+          </figure>
+          <ul>
+            <li>It changes everything at once: the panel, Analytics, Checkup, Sources, Settings, the tray menu, the alerts on your desktop and phone, and What's new. Nothing restarts, and updates keep your choice.</li>
+            <li>Names of tools, models and commands stay as they are. So do the reports for GitHub and the prompts you copy for an agent, which are in English.</li>
+            <li>Dates and numbers follow the language: 12.9 in English is 12,9 in Portuguese and Spanish.</li>
+            <li>Release notes show in your language from version 1.17.0 on; older ones are in English, as is this guide.</li>
+            <li>Something reads wrong? <a href="https://github.com/rsaz/tokai/issues">Open an issue</a>, or edit <a href="https://github.com/rsaz/tokai/tree/main/src/locales">the text files</a>: one per language, plain sentences.</li>
+          </ul>
+
+          <h3 id="settings-appearance">Appearance</h3>
           <ul>
             <li><strong>Theme:</strong> Tokyo Night (default), Dracula, Catppuccin Mocha, Nord, One Dark, Gruvbox Dark, Rosé Pine, Solarized Dark, GitHub Dark or Editorial. On Omarchy, an <strong>Omarchy</strong> tile comes first and follows your Omarchy theme (see <a href="#linux-desktops">Linux desktops</a>).</li>
             <li><strong>Translucent window</strong> with an <strong>Opacity</strong> slider (40–100%). On Linux the whole window fades, text included; on macOS and Windows only the backgrounds.</li>
             <li><strong>Keep text readable</strong> (on by default) raises the opacity just enough that text keeps its contrast. On a Linux X11 session it follows the brightness of the desktop around the panel (only two brightness levels are kept; nothing is stored or sent). On Wayland, macOS and Windows Tokai cannot see behind its window, so it uses a minimum that reads on any background. Off: exactly the opacity you set.</li>
-            <li><strong>Read usage every</strong> 1 to 30 minutes, the same as the panel's selector. Tokai also reads right after a limit resets, whatever you pick.</li>
           </ul>
 
           <h3 id="layout">Layout</h3>
           <ul>
-            <li><strong>Open on:</strong> the view Tokai shows when it starts: any panel tab (All, Claude, Codex, Cursor, OpenCode, Antigravity) or any Analytics view (Usage, Live, Models, Limits, Checkup, Sources, Settings). All is the default. A pinned tool you do not have falls back to All; a login start stays hidden in the tray.</li>
             <li><strong>Suggest which tool to use now:</strong> the All tab's “Use … now” line (on by default). <strong>Sort All by that order</strong> (off by default) also moves the suggested tools to the top of the All tab; the tabs keep their order.</li>
             <li><strong>Pin a view</strong> and <strong>Edit layout</strong> below.</li>
             <li><strong>Pin a view:</strong> hover Usage, Live, Models or Limits in the Analytics sidebar and click the pin. The view moves to the top of the list and Tokai opens on it. One view is pinned at a time: pinning another unpins the first. Click the pin again to unpin: Tokai opens where it did before the pin. The panel keeps the tab you left when you come back from Analytics.</li>
             <li><strong>Edit layout:</strong> click the tiles icon beside <strong>Sync</strong> and drag any card. The other cards make room as it passes; empty places (top, left, right, bottom) show a drop zone. Drop a card on a view in the sidebar to move it there. Escape cancels a drag, <strong>Reset</strong> puts every card back, <strong>Done</strong> or Escape leaves edit mode.</li>
-            <li><strong>Analytics cards:</strong> the same layout as a list, for the keyboard: put each of the 12 cards in any view, in one of four places (top, full width; left column; right column; bottom, full width), and order them with ↑ and ↓. <strong>Reset</strong> puts every card back.</li>
+            <li><strong>Analytics cards:</strong> the same layout as a list, for the keyboard (open it with <strong>Arrange 14 cards</strong>): put each of the 14 cards in any view, in one of four places (top, full width; left column; right column; bottom, full width), and order them with ↑ and ↓. <strong>Reset</strong> puts every card back.</li>
             <li>All of it is saved on this computer.</li>
           </ul>
           <figure class="shot">
             <img src="../img/edit-layout.png" width="1120" height="1000" alt="Analytics in Edit layout: Live pinned at the top of the sidebar, a pin on hover beside Usage, the bar with Reset and Done, and every card outlined, ready to drag" loading="lazy">
           </figure>
 
-          <h3 id="settings-tray">Tray and startup</h3>
+          <h3 id="settings-tray">Tray rings</h3>
           <ul>
-            <li><strong>Show Tokai in the tray</strong> (menu bar on macOS), on by default. Off, Tokai acts as on a desktop with no tray.</li>
-            <li><strong>A ring per tool</strong>, off by default: a usage ring for each tool in place of the Tokai icon, and under it a switch per tool. What the rings show is under <a href="#start-tray">Tray, shortcut and start at login</a>.</li>
-            <li><strong>Start at login</strong>, the same switch as in the tray menu.</li>
+            <li><strong>A ring per tool</strong>, off by default: a usage ring for each tool in place of the Tokai icon (it needs <strong>Show Tokai in the tray</strong>, under Essentials), and under it a button per tool to leave one out. What the rings show is under <a href="#start-tray">Tray, shortcut and start at login</a>.</li>
           </ul>
 
           <h3 id="settings-claude-accounts">Claude Code accounts</h3>
@@ -519,7 +607,7 @@
                 <tr><td>Window reset</td><td>A limit that went past your level starts a new window</td><td>On</td></tr>
                 <tr><td>New limit reset</td><td>A limit reset you can spend becomes available</td><td>On</td></tr>
                 <tr><td>Limit reset expiring</td><td>An unused reset is about to expire (1 hour to 7 days before; default 1 day)</td><td>On</td></tr>
-                <tr><td>Burn spike</td><td>One session burns a weekly limit at more than twice the pace that lasts to the reset</td><td>Off</td></tr>
+                <tr><td>Burn spike</td><td>One session, with the Claude Code subagents it started, burns a weekly limit at more than twice the pace that lasts to the reset</td><td>Off</td></tr>
                 <tr><td>Reset announced</td><td>Claude or Codex announces a reset for everyone, from the public feed at agentresets.com</td><td>Off</td></tr>
                 <tr><td>Announced reset soon</td><td>An announced reset is close (15 minutes to 1 day before; default 1 hour)</td><td>Off</td></tr>
               </tbody>
@@ -541,7 +629,7 @@
           <p>Tokai updates itself from its GitHub releases. Nothing installs until you click.</p>
           <ul>
             <li><strong>Finding one:</strong> shortly after launch and every 6 hours, Tokai reads one small public file from GitHub. When a newer version is there, the version beside the <strong>tokai</strong> name becomes an <strong>Update to X.Y.Z</strong> button, and the tray menu's <strong>Check for updates</strong> becomes <strong>Update to X.Y.Z</strong>.</li>
-            <li><strong>Installing:</strong> the button opens a card with what the new version brings. <strong>Update now</strong> downloads it (the ring fills as it goes), checks it against Tokai's signing key, installs it and restarts. A download that does not match the key is refused. The AppImage is replaced in place and starts again by itself (from 1.12.1; AppImageLauncher included); a <code>.deb</code> or <code>.rpm</code> asks for your password; Windows runs the installer by itself; macOS swaps the app. A copy built from source cannot update itself and offers the download instead.</li>
+            <li><strong>Installing:</strong> the button opens a card with what the new version brings. <strong>Update now</strong> downloads it (the ring fills as it goes), checks it against Tokai's signing key, installs it and restarts. A download that does not match the key is refused. The AppImage is replaced in place and starts again by itself (from 1.12.1; AppImageLauncher included); a <code>.deb</code> or <code>.rpm</code> asks for your password; Windows runs the installer by itself (from 1.17.0 it waits up to 15 seconds for the old Tokai to let go of its file, instead of stopping with “Failed to kill Tokai”); macOS swaps the app. A copy built from source cannot update itself and offers the download instead.</li>
             <li><strong>Settings → Updates:</strong> <strong>Check now</strong>, and <strong>Check for updates automatically</strong> (on by default).</li>
             <li><strong>What's new:</strong> the first launch after an update opens on a short tour: the version rolls up to the new one, then a card per feature (arrow keys or swipes move between them), the fixes and docs, and the people who helped. Skipped some releases? It covers each one since the version you had. Click the version beside the name, or <strong>Settings → Updates → What's new</strong>, to see it again. Every release is also on the <a href="../whats-new/">What's new page</a>.</li>
           </ul>
@@ -603,7 +691,7 @@ args = ["--mcp"]</pre>
           <ul>
             <li>Your agent starts <code>tokai --mcp</code> as a hidden helper and talks to it over standard input and output. No window opens, no network port is opened, and it works whether or not the panel is running.</li>
             <li>Each call runs the same reads the panel does: their saved sign-ins (never changed) and each tool's own usage service.</li>
-            <li><code>usage_report</code> also reads the tools' own session logs, the same way Analytics does. Neither tool changes anything. The only files they write are Tokai's own caches.</li>
+            <li><code>usage_report</code> also reads the tools' own session logs, the same way Analytics does. Neither tool changes anything. The only files they write are Tokai's own: its caches and <a href="#sends-stores">daily totals</a>.</li>
             <li>Each call sends those usage requests again, and usage services rate-limit, so an agent calling it in a tight loop could briefly delay the panel's own refresh. Ask when it matters, not on every turn.</li>
           </ul>
         </section>
@@ -624,7 +712,7 @@ args = ["--mcp"]</pre>
           <p>Every request has a timeout and the tools are read in parallel, so one slow tool never holds up the others. Limits are read on your refresh interval and again a few seconds after any limit resets; in between, countdowns are worked out from each limit's reset time, without new requests.</p>
 
           <h3>Tokens: measured from each tool's own records</h3>
-          <p>Token history comes from files the tools already keep: Claude Code transcripts, Codex session logs, OpenCode's and Antigravity's databases (opened read-only), and Cursor's usage events. Tokai never calls a model to measure anything, and keeps no history of its own beyond an index.</p>
+          <p>Token history comes from files the tools already keep: Claude Code transcripts, Codex session logs, OpenCode's (versions 1 and 2) and Antigravity's databases (opened read-only), and Cursor's usage events. Tokai never calls a model to measure anything, and keeps no history of its own beyond an index and, for the long ranges, <a href="#sends-stores">daily totals</a> and what each limit had left when it reset.</p>
           <p>Those logs run to gigabytes, so Tokai remembers how far it read each file and afterwards reads only what was added. The very first read, or the first after an update that adds a new measure, goes through the last 30 days once, which takes a few seconds. It says so while it runs.</p>
 
           <h3>Reported, measured, estimated</h3>
@@ -635,13 +723,16 @@ args = ["--mcp"]</pre>
           </ul>
           <p>Unrelated limits are never added into one percent: each plan, pool and wallet stays its own line. Extra Credits (plan overage) and API billing are separate wallets.</p>
 
-          <h3>What Tokai sends and stores</h3>
+          <h3 id="sends-stores">What Tokai sends and stores</h3>
           <ul>
             <li><strong>Network:</strong> only each tool's own usage service. Opt-in extras: the public agentresets.com feed when its alerts are on (no sign-in, nothing about you), and ntfy or Telegram when you switch them on. For its own updates, GitHub: the public <code>latest.json</code> of its releases (unless you turn automatic checks off) and the release notes (<a href="#updates">Updates</a>); neither request carries anything about you.</li>
             <li><strong>Sign-ins:</strong> read, never refreshed, rewritten or deleted, so Tokai can never sign a tool out. When one has expired, Tokai shows the last figures with their age and asks you to open the tool.</li>
             <li><strong>Other tools' files:</strong> only <a href="#autofix">Auto Fix</a> writes any, after a backup, when you click.</li>
             <li><strong>Its own files:</strong> settings in your config folder, and a cache (the last figures and the history index) in <code>~/.cache/tokai</code>, <code>~/Library/Caches/tokai</code> or <code>%LOCALAPPDATA%\tokai</code>. Deleting the cache is safe; Tokai rebuilds it.</li>
+            <li><strong>Daily totals:</strong> one line per day, tool and model with token and request counts, for the 90D, 12M and 24M charts. No prompts, files or project names, never uploaded, at most 24 months, in a file only you can read: <code>~/.config/tokai/daily-totals.json</code>, <code>~/Library/Application Support/tokai/daily-totals.json</code> or <code>%APPDATA%\tokai\daily-totals.json</code>. <strong>Settings → Your data → Saved usage history</strong> deletes it. Claude Code days its own logs no longer hold cannot be counted again.</li>
+            <li><strong>Left at each reset:</strong> one line per finished limit window in <code>limit-resets.json</code>, in the same folder: the tool, the limit, when it reset and the last percent read. Windows shorter than a day are kept 90 days, longer ones 24 months, so the file stays small. Never uploaded, readable only by you, and deleted together with the daily totals.</li>
           </ul>
+          <p><strong>This website</strong> (not the app) counts visits with <a href="https://www.goatcounter.com/">GoatCounter</a>: no cookies and nothing stored about you, only page views, where visitors came from, and a few clicks: which system's download or install command, and which live demo played. How many people use the app is read only from GitHub, on the <a href="../numbers/">Numbers</a> page.</p>
           <p>Where every sign-in and log is read on Linux, macOS and Windows: <a href="https://github.com/rsaz/tokai/blob/main/docs/platforms.md">platforms</a>. Plans in detail: <a href="https://github.com/rsaz/tokai/blob/main/docs/claude-accounts.md">Claude accounts</a> and <a href="https://github.com/rsaz/tokai/blob/main/docs/codex-accounts.md">Codex accounts</a>.</p>
         </section>
 
@@ -658,10 +749,13 @@ args = ["--mcp"]</pre>
             <div><dt>The panel folds away before I reach it, or sits under my bar (Hyprland)</dt><dd>Update Tokai: it now waits for the pointer before folding where focus follows the mouse, and asks Hyprland where its bars are. <strong>Pin</strong> keeps it open regardless. See <a href="#linux-desktops">Linux desktops</a>.</dd></div>
             <div><dt>Black corners around the panel (Linux)</dt><dd>Your compositor draws the panel's whole window instead of its rounded shape. Update Tokai: on Hyprland, Sway and similar the panel is now square, framed by the compositor's own border and rounding.</dd></div>
             <div><dt>“Cursor keeps its sign-in encrypted” (Linux)</dt><dd>Cursor 3.34 and later encrypt their sign-in on Linux. Update Tokai: it reads Cursor's key from your keyring (GNOME Keyring, KWallet), read-only. If it says your keyring is locked, unlock it (log in again) and Tokai reads Cursor on its next refresh.</dd></div>
+            <div><dt>OpenCode shows “no such table: message”, or no tokens since OpenCode 2</dt><dd>OpenCode 2 keeps its sessions in new tables. Update Tokai: it reads both from 1.18.0 on.</dd></div>
             <div><dt>Tokai did not come back after an update (AppImage)</dt><dd>Start it from your menu once. Versions before 1.12.1 could not restart an AppImage, AppImageLauncher included; from 1.12.1 on, updates bring it back by themselves.</dd></div>
             <div><dt>“Tokai (1)” in the menu (AppImageLauncher)</dt><dd>AppImageLauncher numbers an app when another menu entry already says Tokai, usually one left from an earlier install. Remove the older entry (for the install script's: <code>~/.local/share/applications/tokai.desktop</code>); updates replace Tokai in place and never add entries.</dd></div>
+            <div><dt>“Failed to kill Tokai” during an update (Windows)</dt><dd>Something still held Tokai's file. Quit Tokai from its tray menu, then run the <code>-setup.exe</code> from the <a href="https://github.com/rsaz/tokai/releases/latest">latest release</a> once. The installer waits for the file from 1.17.0 on.</dd></div>
+            <div><dt>Tokai is in a language I cannot read</dt><dd>Click the two letters in the panel's bottom row (<strong>PT</strong> or <strong>ES</strong>) and pick <strong>English</strong>.</dd></div>
             <div><dt>The Analytics sidebar is gone</dt><dd>The window is narrow. Use <strong>Sources &amp; views</strong> above the title, or widen the window.</dd></div>
-            <div><dt>Analytics is slow to open</dt><dd>Only the first time, or after an update: Tokai reads the last 30 days of logs once.</dd></div>
+            <div><dt>Analytics is slow to open</dt><dd>Only the first time, or after an update: Tokai reads the last 30 days of logs once. The first long range (90D, 12M, 24M) reads older records once too, in the background.</dd></div>
             <div><dt>A Checkup setting still fails after Auto Fix</dt><dd>Restart the tool's sessions, then Check again. If the same <code>CLAUDE_CODE_*</code> variable is also exported in your shell profile, make it match <code>settings.json</code> or remove it.</dd></div>
             <div><dt>Undo Auto Fix</dt><dd>Copy <code>settings.json.tokai-backup</code> or <code>config.toml.tokai-backup</code> back over the file.</dd></div>
             <div><dt>Numbers look wrong</dt><dd><a href="https://github.com/rsaz/tokai/issues">Open an issue</a> with what the tool's own dashboard shows next to Tokai. Remove account names and emails first.</dd></div>
@@ -672,11 +766,11 @@ args = ["--mcp"]</pre>
         <section id="uninstall" aria-labelledby="uninstall-title">
           <h2 id="uninstall-title">Uninstall<a class="anchor" href="#uninstall" aria-label="Link to this section">#</a></h2>
           <ul>
-            <li><strong>macOS:</strong> turn off Start at login (Settings → Tray and startup, or the tray menu), then drag Tokai from Applications to the Trash.</li>
+            <li><strong>macOS:</strong> turn off Start at login (Settings → Essentials, or the tray menu), then drag Tokai from Applications to the Trash.</li>
             <li><strong>Windows:</strong> Settings → Apps → Installed apps → Tokai → Uninstall.</li>
             <li><strong>Linux:</strong> remove the <code>.deb</code> or <code>.rpm</code> with your package manager. For the script's AppImage install, it printed the exact command at the end; it removes <code>~/.local/share/tokai</code>, <code>~/.local/bin/tokai</code>, and the menu entry and icon.</li>
           </ul>
-          <p>Remove the cache folder too if you like (see <a href="#how">How Tokai works</a>). If you added the MCP tool, remove it with <code>claude mcp remove --scope user tokai</code> or delete the <code>[mcp_servers.tokai]</code> block.</p>
+          <p>Remove the cache folder and the saved daily totals too if you like (see <a href="#how">How Tokai works</a>). If you added the MCP tool, remove it with <code>claude mcp remove --scope user tokai</code> or delete the <code>[mcp_servers.tokai]</code> block.</p>
         </section>
       </article>
     </main>

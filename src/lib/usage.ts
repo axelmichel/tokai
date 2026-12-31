@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { mockUsage } from "../mocks/usage";
+import { t } from "./i18n";
 import type { UsageSnapshot } from "./types";
 import { isSnapshot } from "./usageRows";
 
@@ -85,7 +86,7 @@ export const ALL_SOURCES = ["claude", "codex", "cursor", "opencode", "agy"] as c
 
 /** The first launch's starting state: every provider still being checked. */
 export function checkingSnapshot(): UsageSnapshot {
-  return { ...emptySnapshot("Looking for your coding tools…"), pending: [...ALL_SOURCES] };
+  return { ...emptySnapshot(t("panel.looking")), pending: [...ALL_SOURCES] };
 }
 
 type PartialHandler = (snapshot: UsageSnapshot) => void;

@@ -1,5 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
 import { SidebarIcon } from "../../components/icons";
+import { t } from "../../lib/i18n";
 
 /** Same width as the breakpoint in analytics-sidebar.css that turns the sidebar into a drawer. */
 const NARROW = "(max-width: 980px)";
@@ -51,7 +52,7 @@ export function SidebarMenuButton(props: { drawer: SidebarDrawer }) {
       onClick={props.drawer.toggle}
     >
       <SidebarIcon />
-      Sources &amp; views
+      {t("side.menu")}
     </button>
   );
 }

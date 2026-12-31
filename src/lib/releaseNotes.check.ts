@@ -54,6 +54,30 @@ Install with one command: https://rsaz.github.io/tokai/#install
   assert(!JSON.stringify(notes).includes("What's Changed"), "What's Changed is left out");
 }
 
+// Translations travel in comments at the end of the body; a language without one reads English.
+{
+  const body = `${BODY}
+
+<!-- notes:pt-BR
+## What's new in 1.8.0
+
+### Features
+- **Um anel por ferramenta.** Ligue em Configurações.
+
+### Fixes
+- **Menu da bandeja.** Corrigido.
+
+Obrigado a @jonit-dev.
+-->`;
+  const pt = parseReleaseNotes(body, "pt-BR");
+  assert(pt?.sections.map((s) => s.kind).join() === "features,fixes", "translated sections keep their kind");
+  assert(plain(pt?.sections[0].items[0].title ?? []) === "Um anel por ferramenta.", "the translated title");
+  assert(pt?.contributors.join() === "jonit-dev", "translated thanks still name people");
+  const same = JSON.stringify(parseReleaseNotes(BODY));
+  assert(JSON.stringify(parseReleaseNotes(body)) === same, "English does not see the translation");
+  assert(JSON.stringify(parseReleaseNotes(body, "es")) === same, "no Spanish: English");
+}
+
 // A bold lead that runs on into its sentence keeps the sentence as the body.
 {
   const notes = parseReleaseNotes(

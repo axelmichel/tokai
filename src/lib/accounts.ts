@@ -4,9 +4,33 @@
  * models in `snapshot.claudeAccounts`. Tokens and sessions carry the account's
  * folder key. Other tools have one entry each, keyed by their source.
  */
-import type { AccountInfo, ClaudeAccountView, ProviderUsage, UsageSnapshot } from "./types";
+import type { AccountInfo, ModelUsage, PanelKpis, ProviderUsage, UsageSnapshot } from "./types";
 
 const CLAUDE_PREFIX = "claude-code";
+
+/** Claude Code: the account's folder key; missing for the default account and other tools. */
+export type AccountTag = { account?: string };
+
+/** Claude Code with several folders: which one (its label). */
+export type AccountLabel = { accountLabel?: string };
+
+/** A Checkup row of one Claude Code folder. */
+export type CheckAccount = AccountTag & AccountLabel;
+
+/** One Claude account (one Claude Code config folder): what its tab shows. */
+export type ClaudeAccountView = {
+  /** The `ProviderUsage.id` of its entry. */
+  provider: string;
+  /** "" for the default folder, else its key (as on history buckets and sessions). */
+  key: string;
+  /** The folder's name, or the user's name for it. */
+  label: string;
+  /** The config folder, home shown as `~`. */
+  folder: string;
+  account: AccountInfo;
+  kpis: PanelKpis;
+  models: ModelUsage[];
+};
 
 /** The Claude account an entry shows: its folder key, "" for the default and other tools. */
 export function accountOf(provider: Pick<ProviderUsage, "id">): string {

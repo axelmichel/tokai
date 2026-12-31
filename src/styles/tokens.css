@@ -57,7 +57,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  /* The theme's color outside the rounded panel; transparent when translucency is on. */
+  /* Outside the rounded panel: transparent in the macOS and Windows app and when translucent, else the theme's color. */
   background: var(--tokai-window-bg);
 }
 

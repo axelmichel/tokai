@@ -17,7 +17,7 @@ on:
       - "src-tauri/icons/**"
       - "src/lib/releaseNotes.ts"
       - "scripts/release-page.mjs"
-      - "scripts/numbers-page.mjs"
+      - "scripts/numbers-*.mjs"
       - ".github/workflows/pages.yml"
   release:
     types: [published, edited]
@@ -83,6 +83,8 @@ jobs:
       - run: node scripts/build-site.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Cookieless visit counting on the site (#122); unset, the site counts nothing.
+          GOATCOUNTER_CODE: ${{ vars.GOATCOUNTER_CODE }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

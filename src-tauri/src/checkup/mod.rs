@@ -59,14 +59,22 @@ pub(crate) struct Check {
     pub account_label: String,
 }
 
+/// A settings file that could not be read; its tool's checks are skipped.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReadError {
+    /// Whose file it is: the panel leaves it out with the tool (#185).
+    pub tool: &'static str,
+    pub text: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Checkup {
     pub checks: Vec<Check>,
     /// Repairs that would change a file now: the Auto Fix checklist.
     pub repairs: Vec<repair::Repair>,
-    /// A settings file that could not be read; its tool's checks are skipped.
-    pub errors: Vec<String>,
+    pub errors: Vec<ReadError>,
 }
 
 /// A tool's config file and its text (`None` when the file does not exist yet).
@@ -105,7 +113,7 @@ fn folder_id(id: &str, key: &str) -> String {
 }
 
 /// Every Claude Code folder's checks, each named after its folder.
-fn claude_checks(inputs: &Inputs, errors: &mut Vec<String>) -> Vec<Check> {
+fn claude_checks(inputs: &Inputs, errors: &mut Vec<ReadError>) -> Vec<Check> {
     let many = inputs.claude.len() > 1;
     let mut checks = Vec::new();
     for folder in &inputs.claude {

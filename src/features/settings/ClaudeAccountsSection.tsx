@@ -1,7 +1,9 @@
 import { createResource, createSignal, For, Show } from "solid-js";
+import type { ClaudeFolderRow } from "../../lib/claudeFolders";
 import { getClaudeFolders, prefsOf, setClaudeFolders } from "../../lib/claudeFolders";
-import type { ClaudeFolderRow } from "../../lib/types";
+import { t, tAround } from "../../lib/i18n";
 import { isBrowserPreview } from "../../lib/usage";
+import { Setting, SettingsSection } from "./Setting";
 
 /**
  * Settings → Claude Code accounts: each Claude Code config folder is one
@@ -20,7 +22,7 @@ export default function ClaudeAccountsSection() {
       setOverride(await setClaudeFolders(prefsOf(next)));
       setNote(done);
     } catch (err) {
-      setNote(`Could not save: ${String(err)}`);
+      setNote(t("set.saveFailed", { error: String(err) }));
     }
   }
 
@@ -40,77 +42,37 @@ export default function ClaudeAccountsSection() {
       isDefault: false,
       sameAs: null,
     };
-    void save([...rows(), row], "Added. It shows after the next refresh if Claude Code is signed in there.");
+    void save([...rows(), row], t("accounts.added"));
   }
 
-  const hint = (row: ClaudeFolderRow) =>
-    [
-      row.isDefault ? "Default folder" : row.added ? "Added here" : "Found",
-      row.sameAs ? `same account as ${row.sameAs}, counted there` : null,
-      row.hidden ? "hidden" : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-
   return (
-    <section class="card settings-section">
-      <h2 class="card__title">Claude Code accounts</h2>
-      <p class="setting__hint">
-        Each Claude Code config folder is its own account, with its own limits, token history and Checkup: ~/.claude,
-        the folder <code>CLAUDE_CONFIG_DIR</code> names, and every ~/.claude-* folder Claude Code has used. Name one,
-        hide one, or add a folder Tokai does not find. Sign-ins stay read-only.
-      </p>
+    <SettingsSection
+      id="accounts"
+      title={t("accounts.title")}
+      find="find.accounts"
+      intro={
+        <>
+          {tAround("accounts.intro", "variable")[0]}
+          <code>CLAUDE_CONFIG_DIR</code>
+          {tAround("accounts.intro", "variable")[1]}
+        </>
+      }
+    >
       <For each={rows()}>
         {(row) => (
-          <div class="setting claude-folder">
-            <div class="setting__text">
-              <code class="setting__label">{row.path}</code>
-              <span class="setting__hint">{hint(row)}</span>
-            </div>
-            <input
-              class="theme-picker__select setting__input"
-              type="text"
-              aria-label={`Name for ${row.path}`}
-              placeholder={row.label}
-              maxLength={24}
-              value={row.name}
-              disabled={isBrowserPreview}
-              onChange={(e) => change(row.path, { name: e.currentTarget.value })}
-            />
-            <Show when={row.added}>
-              <button
-                type="button"
-                class="analytics__back"
-                disabled={isBrowserPreview}
-                onClick={() => void save(rows().filter((r) => r.path !== row.path))}
-              >
-                Remove
-              </button>
-            </Show>
-            <button
-              type="button"
-              role="switch"
-              class={`switch${row.hidden ? "" : " is-on"}`}
-              aria-checked={!row.hidden}
-              aria-label={`Show ${row.path}`}
-              title={row.hidden ? "Hidden: not read" : "Shown"}
-              disabled={isBrowserPreview}
-              onClick={() => change(row.path, { hidden: !row.hidden })}
-            >
-              <span class="switch__knob" />
-            </button>
-          </div>
+          <FolderRow
+            row={row}
+            onChange={(patch) => change(row.path, patch)}
+            onRemove={() => void save(rows().filter((r) => r.path !== row.path))}
+          />
         )}
       </For>
-      <div class="setting claude-folder">
-        <div class="setting__text">
-          <label class="setting__label" for="claude-folder-add">
-            Add a folder
-          </label>
-          <span class="setting__hint" role="status">
-            {note() || (isBrowserPreview ? "Changing folders needs the app." : "A Claude Code config folder.")}
-          </span>
-        </div>
+      <Setting
+        label={t("accounts.add")}
+        labelFor="claude-folder-add"
+        live
+        hint={note() || t(isBrowserPreview ? "accounts.needsApp" : "accounts.addHint")}
+      >
         <input
           id="claude-folder-add"
           class="theme-picker__select setting__input"
@@ -122,9 +84,58 @@ export default function ClaudeAccountsSection() {
           onKeyDown={(e) => e.key === "Enter" && add()}
         />
         <button type="button" class="analytics__back" disabled={!draft().trim() || isBrowserPreview} onClick={add}>
-          Add
+          {t("accounts.addButton")}
         </button>
-      </div>
-    </section>
+      </Setting>
+    </SettingsSection>
+  );
+}
+
+/** "Found · same account as ~/.claude-a, counted there · hidden" */
+const hint = (row: ClaudeFolderRow) =>
+  [
+    t(row.isDefault ? "accounts.defaultFolder" : row.added ? "accounts.addedHere" : "accounts.found"),
+    row.sameAs ? t("accounts.sameAs", { folder: row.sameAs }) : null,
+    row.hidden ? t("accounts.hidden") : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+/** One folder: its name field, Remove when it was added here, and whether it is read. */
+function FolderRow(props: {
+  row: ClaudeFolderRow;
+  onChange: (patch: Partial<ClaudeFolderRow>) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <Setting label={props.row.path} hint={hint(props.row)}>
+      <input
+        class="theme-picker__select setting__input"
+        type="text"
+        aria-label={t("accounts.nameFor", { folder: props.row.path })}
+        placeholder={props.row.label}
+        maxLength={24}
+        value={props.row.name}
+        disabled={isBrowserPreview}
+        onChange={(e) => props.onChange({ name: e.currentTarget.value })}
+      />
+      <Show when={props.row.added}>
+        <button type="button" class="analytics__back" disabled={isBrowserPreview} onClick={props.onRemove}>
+          {t("set.remove")}
+        </button>
+      </Show>
+      <button
+        type="button"
+        role="switch"
+        class={`switch${props.row.hidden ? "" : " is-on"}`}
+        aria-checked={!props.row.hidden}
+        aria-label={t("accounts.show", { folder: props.row.path })}
+        title={t(props.row.hidden ? "accounts.hiddenTitle" : "accounts.shown")}
+        disabled={isBrowserPreview}
+        onClick={() => props.onChange({ hidden: !props.row.hidden })}
+      >
+        <span class="switch__knob" />
+      </button>
+    </Setting>
   );
 }

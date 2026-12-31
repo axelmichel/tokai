@@ -31,6 +31,8 @@ use tauri::menu::MenuItem;
 use tauri::{AppHandle, Emitter, Wry};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use crate::text::t;
+
 pub(crate) use notes::{release_notes, ReleaseNote};
 
 /// The check itself: a small JSON file.
@@ -207,9 +209,13 @@ fn friendly(err: &str) -> String {
 
 /// The tray item's title: what a click does now.
 pub(crate) fn menu_title() -> String {
-    match lock(&PENDING).as_ref() {
-        Some(update) => format!("Update to {}…", update.version),
-        None => "Check for updates…".into(),
+    title_for(lock(&PENDING).as_ref().map(|u| u.version.as_str()))
+}
+
+fn title_for(version: Option<&str>) -> String {
+    match version {
+        Some(version) => t("tray.update", &[("version", &version)]),
+        None => t("tray.checkUpdates", &[]),
     }
 }
 
@@ -218,12 +224,15 @@ pub(crate) fn keep_menu_item(item: MenuItem<Wry>) {
     lock(&MENU_ITEMS).push(item);
 }
 
+/// The language changed: every tray menu's update item says the same in the new one.
+pub(crate) fn relabel(app: &AppHandle) {
+    let version = lock(&PENDING).as_ref().map(|u| u.version.clone());
+    retitle_menu(app, version.as_deref());
+}
+
 /// Retitles every tray menu's update item, on the main thread, without waiting.
 fn retitle_menu(app: &AppHandle, version: Option<&str>) {
-    let title = match version {
-        Some(v) => format!("Update to {v}…"),
-        None => "Check for updates…".into(),
-    };
+    let title = title_for(version);
     let items = lock(&MENU_ITEMS).clone();
     let _ = app.run_on_main_thread(move || {
         for item in items {

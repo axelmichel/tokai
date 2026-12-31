@@ -183,11 +183,17 @@ const idle = () =>
   down("agent-peaks", h);
   move(300, 600);
   fire("pointerup");
-  assert(same(live(last(h.commits))?.bottom, ["active-agents", "agent-peaks"]), "lower half did not keep it after");
+  assert(
+    same(live(last(h.commits))?.bottom, ["active-agents", "agent-peaks", "agent-hours"]),
+    "lower half did not keep it after",
+  );
   down("active-agents", h);
   move(300, 760);
   fire("pointerup");
-  assert(same(live(last(h.commits))?.bottom, ["agent-peaks", "active-agents"]), "lower half did not put it after");
+  assert(
+    same(live(last(h.commits))?.bottom, ["agent-peaks", "active-agents", "agent-hours"]),
+    "lower half did not put it after",
+  );
 }
 
 // Over its own empty slot (its lane, no other card), the card stays where it is.
@@ -197,7 +203,10 @@ const idle = () =>
   move(300, 500);
   assert(!h.previews.length, `hovering its own slot moved the card: ${live(last(h.previews))?.bottom}`);
   fire("pointerup");
-  assert(same(live(last(h.commits))?.bottom, ["active-agents", "agent-peaks"]), "release over its own slot moved it");
+  assert(
+    same(live(last(h.commits))?.bottom, ["active-agents", "agent-hours", "agent-peaks"]),
+    "release over its own slot moved it",
+  );
 }
 
 // An empty lane takes the card at its end.

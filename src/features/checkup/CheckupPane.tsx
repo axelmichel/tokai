@@ -1,11 +1,12 @@
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { ModelMark } from "../../components/icons";
-import { getCheckup } from "../../lib/checkup";
+import { CHECKUP_TOOLS, type CheckupInUse, checkupPending, getCheckup } from "../../lib/checkup";
 import { checkFixPrompt, createCopy, sessionFixPrompt } from "../../lib/fixPrompts";
-import { sessionFlags } from "../../lib/sessionFlags";
+import { checkText, t } from "../../lib/i18n";
+import { flagHint, flagLabel, sessionFlags } from "../../lib/sessionFlags";
 import { displayTitle, loadNames, sessionKey } from "../../lib/sessionNames";
 import { getActiveSessions, TOOL_NAMES } from "../../lib/sessions";
-import type { ActiveSession, Checkup, ConfigCheck, UsageHistory } from "../../lib/types";
+import type { ActiveSession, ConfigCheck, UsageHistory } from "../../lib/types";
 import AutoFix from "./AutoFix";
 import LeakRanking from "./LeakRanking";
 import "../../styles/checkup.css";
@@ -14,9 +15,9 @@ import "../../styles/checkup.css";
  * Checkup: Claude Code and Codex settings against Token Furnace's targets,
  * and the active sessions that leak tokens. Every problem copies a fix prompt
  * for an agent; Auto Fix applies the setting repairs after a backup.
+ * A tool that is not in use gets one line in place of its card (issue 185).
  */
-export default function CheckupPane(props: { history: UsageHistory | null }) {
-  const [checkup, setCheckup] = createSignal<Checkup | null>(null);
+export default function CheckupPane(props: { checkup: CheckupInUse | null; history: UsageHistory | null }) {
   const [sessions, setSessions] = createSignal<ActiveSession[] | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [fixing, setFixing] = createSignal(false);
@@ -25,8 +26,7 @@ export default function CheckupPane(props: { history: UsageHistory | null }) {
   async function load() {
     setReading(true);
     try {
-      const [c, s] = await Promise.all([getCheckup(), getActiveSessions().catch(() => [])]);
-      setCheckup(c);
+      const [, s] = await Promise.all([getCheckup(), getActiveSessions().catch(() => [])]);
       setSessions(s);
       setError(null);
     } catch (err) {
@@ -37,80 +37,86 @@ export default function CheckupPane(props: { history: UsageHistory | null }) {
   }
   onMount(() => void load());
 
-  // One card per tool, and per Claude Code folder when there are several.
-  const tools = createMemo(() => {
-    const checks = checkup()?.checks ?? [];
-    return (["claude", "codex"] as const).flatMap((tool) => {
-      const mine = checks.filter((c) => c.tool === tool);
-      const accounts = [...new Set(mine.map((c) => c.account ?? ""))];
-      return accounts.map((account) => {
-        const own = mine.filter((c) => (c.account ?? "") === account);
-        const label = own.find((c) => c.accountLabel)?.accountLabel;
-        const name = label ? `${TOOL_NAMES[tool]} · ${label}` : TOOL_NAMES[tool];
-        return { tool, name, file: label ? own.find((c) => c.file)?.file : undefined, checks: own };
-      });
+  // Per tool, one group per Claude Code folder when there are several.
+  const groupsOf = (tool: (typeof CHECKUP_TOOLS)[number]) => {
+    const mine = props.checkup?.checks.filter((c) => c.tool === tool) ?? [];
+    const accounts = [...new Set(mine.map((c) => c.account ?? ""))];
+    return accounts.map((account) => {
+      const own = mine.filter((c) => (c.account ?? "") === account);
+      const label = own.find((c) => c.accountLabel)?.accountLabel;
+      const name = label ? `${TOOL_NAMES[tool]} · ${label}` : TOOL_NAMES[tool];
+      return { name, file: label ? own.find((c) => c.file)?.file : undefined, checks: own };
     });
-  });
-  const failing = () => checkup()?.checks.filter((c) => !c.ok).length ?? 0;
-  const repairs = () => checkup()?.repairs ?? [];
+  };
+  const failing = () => checkupPending(props.checkup);
+  const repairs = () => props.checkup?.repairs ?? [];
 
   return (
     <div class="checkup">
       <div class="sources-pane__head">
         <div>
-          <h1 class="analytics__title">Checkup</h1>
-          <p class="analytics__subtitle">
-            Settings and habits that waste tokens, judged against targets that keep token use down. Tokai only reads
-            these files; Auto Fix writes only when you apply it, after a backup.
-          </p>
+          <h1 class="analytics__title">{t("nav.checkup")}</h1>
+          <p class="analytics__subtitle">{t("checkup.subtitle")}</p>
         </div>
         <div class="checkup__actions">
           <button class="analytics__back" type="button" disabled={reading()} onClick={() => void load()}>
-            {reading() ? "Checking…" : "Check again"}
+            {t(reading() ? "status.label.checking" : "sources.checkAgain")}
           </button>
           <button
             class="analytics__back checkup__fix"
             type="button"
             disabled={!repairs().length || fixing()}
-            title={repairs().length ? "Review the repairs before anything is written" : "Nothing to repair"}
+            title={t(repairs().length ? "checkup.reviewHint" : "checkup.noRepairs")}
             onClick={() => setFixing(true)}
           >
-            Auto Fix{repairs().length ? ` (${repairs().length})` : ""}
+            {repairs().length ? t("checkup.autoFixCount", { count: repairs().length }) : t("checkup.autoFix")}
           </button>
         </div>
       </div>
 
       <Show when={error()}>
-        <p class="limits__note">Could not run the checkup. {error()}</p>
+        <p class="limits__note">{t("checkup.error", { error: error()! })}</p>
       </Show>
-      <For each={checkup()?.errors ?? []}>{(e) => <p class="limits__note">{e}</p>}</For>
+      <For each={props.checkup?.errors ?? []}>{(e) => <p class="limits__note">{checkText(e.text)}</p>}</For>
       <Show when={fixing()}>
         <AutoFix repairs={repairs()} onClose={() => setFixing(false)} onApplied={() => void load()} />
       </Show>
-      <Show when={checkup()} fallback={<p class="chart-empty">{error() ? "" : "Reading settings…"}</p>}>
+      <Show
+        when={props.checkup && !props.checkup.waiting.length && props.checkup}
+        fallback={<p class="chart-empty">{error() ? "" : t("checkup.reading")}</p>}
+      >
         {(c) => (
           <>
-            <p class="checkup__summary">
-              {failing()
-                ? `${failing()} of ${c().checks.length} settings miss their target.`
-                : "Every setting meets its target."}
-            </p>
-            <Show when={!tools().length}>
-              <p class="chart-empty">Neither Claude Code nor Codex is set up on this computer.</p>
+            <Show when={c().checks.length}>
+              <p class="checkup__summary">
+                {failing() ? t("checkup.missing", { count: failing(), total: c().checks.length }) : t("checkup.allOk")}
+              </p>
+            </Show>
+            <Show when={!c().checks.length && !c().hidden.length}>
+              <p class="chart-empty">{t("checkup.noTools")}</p>
             </Show>
           </>
         )}
       </Show>
-      <For each={tools()}>
-        {(group) => (
-          <section class="card checkup__card">
-            <div class="limits__head">
-              <ModelMark source={group.tool} />
-              <span class="limits__name">{group.name}</span>
-              <Show when={group.file}>{(file) => <code class="account-label">{file()}</code>}</Show>
-            </div>
-            <For each={group.checks}>{(c) => <CheckRow check={c} />}</For>
-          </section>
+      <For each={CHECKUP_TOOLS}>
+        {(tool) => (
+          <>
+            <For each={groupsOf(tool)}>
+              {(group) => (
+                <section class="card checkup__card">
+                  <div class="limits__head">
+                    <ModelMark source={tool} />
+                    <span class="limits__name">{group.name}</span>
+                    <Show when={group.file}>{(file) => <code class="account-label">{file()}</code>}</Show>
+                  </div>
+                  <For each={group.checks}>{(c) => <CheckRow check={c} />}</For>
+                </section>
+              )}
+            </For>
+            <Show when={props.checkup?.hidden.includes(tool)}>
+              <p class="chart-empty">{t("checkup.notConnected", { tool: TOOL_NAMES[tool] })}</p>
+            </Show>
+          </>
         )}
       </For>
       <SessionsToFix sessions={sessions()} />
@@ -127,12 +133,15 @@ function CheckRow(props: { check: ConfigCheck }) {
       <span class="checkup__dot" aria-hidden="true" />
       <div class="checkup__text">
         <div class="checkup__name">
-          {props.check.name}
+          {checkText(props.check.name)}
           <span class="checkup__value">
-            {props.check.value} · target {props.check.target} · {props.check.ok ? "ok" : "misses target"}
+            {t(props.check.ok ? "checkup.rowOk" : "checkup.rowMiss", {
+              value: checkText(props.check.value),
+              target: checkText(props.check.target),
+            })}
           </span>
         </div>
-        <div class="checkup__detail">{props.check.detail}</div>
+        <div class="checkup__detail">{checkText(props.check.detail)}</div>
       </div>
       <Show when={!props.check.ok}>
         <button
@@ -140,7 +149,7 @@ function CheckRow(props: { check: ConfigCheck }) {
           type="button"
           onClick={() => void copies.copy(props.check.id, checkFixPrompt(props.check))}
         >
-          {copies.copied(props.check.id) ? "Copied" : "Copy fix prompt"}
+          {t(copies.copied(props.check.id) ? "share.copied" : "copy.prompt")}
         </button>
       </Show>
     </div>
@@ -157,15 +166,11 @@ function SessionsToFix(props: { sessions: ActiveSession[] | null }) {
   return (
     <section class="card checkup__card">
       <div class="limits__head">
-        <span class="limits__name">Active sessions</span>
+        <span class="limits__name">{t("checkup.sessions")}</span>
       </div>
       <Show
         when={rows().length}
-        fallback={
-          <p class="chart-empty">
-            {props.sessions ? "No session active in the last 30 minutes is flagged." : "Reading sessions…"}
-          </p>
-        }
+        fallback={<p class="chart-empty">{t(props.sessions ? "checkup.noneFlagged" : "agents.reading")}</p>}
       >
         <For each={rows()}>
           {({ s, flag }) => {
@@ -176,19 +181,19 @@ function SessionsToFix(props: { sessions: ActiveSession[] | null }) {
                 <span class="checkup__dot" aria-hidden="true" />
                 <div class="checkup__text">
                   <div class="checkup__name">
-                    {flag.label}
+                    {flagLabel(flag)}
                     <span class="checkup__value">
                       {TOOL_NAMES[s.source]} · {title}
                     </span>
                   </div>
-                  <div class="checkup__detail">{flag.hint}</div>
+                  <div class="checkup__detail">{flagHint(flag)}</div>
                 </div>
                 <button
                   class="checkup__copy"
                   type="button"
                   onClick={() => void copies.copy(key, sessionFixPrompt(s, flag, title))}
                 >
-                  {copies.copied(key) ? "Copied" : "Copy fix prompt"}
+                  {t(copies.copied(key) ? "share.copied" : "copy.prompt")}
                 </button>
               </div>
             );

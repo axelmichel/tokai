@@ -306,6 +306,8 @@ struct Tokens {
     cache_write: u64,
     requests: u64,
     cents: f64,
+    timed_output: u64,
+    timed_ms: u64,
 }
 
 impl Tokens {
@@ -316,6 +318,8 @@ impl Tokens {
         self.cache_write += b.cache_write;
         self.requests += b.requests;
         self.cents += b.cents;
+        self.timed_output += b.timed_output;
+        self.timed_ms += b.timed_ms;
     }
 
     /// The tokens that count toward limits, as `tokens_between`.
@@ -332,6 +336,8 @@ impl Tokens {
             "cacheWrite": self.cache_write,
             "requests": self.requests,
             "cents": PRICED.contains(&source).then(|| round(self.cents)),
+            // Timed output over timed time (docs/token-speed.md); null where no turn is timed.
+            "tokPerSec": (self.timed_ms > 0).then(|| round(self.timed_output as f64 * 1000.0 / self.timed_ms as f64)),
         })
     }
 }

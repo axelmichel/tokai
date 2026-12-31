@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import type { Confidence } from "../../lib/types";
 
 /** The Analytics tab's last line: how sure the figures are, and where they come from. */
@@ -8,12 +9,9 @@ export default function AnalyticsFooter(props: { confidence: Confidence }) {
         <span class="confidence-pill__icon" aria-hidden="true">
           {props.confidence === "high" ? "✓" : "!"}
         </span>
-        Confidence: {props.confidence}
+        {t("analytics.confidence", { level: t(`confidence.${props.confidence}`) })}
       </span>
-      <span>
-        Limits: live from each provider. Tokens: Claude Code transcripts, Codex session logs, Cursor usage events,
-        OpenCode and Antigravity conversation databases.
-      </span>
+      <span>{t("analytics.footer")}</span>
     </footer>
   );
 }

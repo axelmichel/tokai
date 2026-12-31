@@ -1,23 +1,26 @@
 import { For, Show } from "solid-js";
+import DashboardLink from "../../components/DashboardLink";
 import { ModelMark } from "../../components/icons";
 import { withAccount } from "../../lib/accounts";
 import { projectLimit, runOutText } from "../../lib/burn";
+import { detailText, labelText, t, whyText } from "../../lib/i18n";
 import { limitPace } from "../../lib/limitPace";
+import { expiryTitle, resetTitle } from "../../lib/resetClock";
 import { TOOL_NAMES } from "../../lib/sessions";
 import type { HourBucket, ProviderUsage, ResetGrant, SourceId, UsageLimit } from "../../lib/types";
-import { staleLabel } from "../../lib/usageRows";
+import { rowDetail, staleLabel } from "../../lib/usageRows";
 import { usageTone } from "../../lib/usageTone";
 
 type ProviderSource = Exclude<SourceId, "all">;
 const NAMES: Record<ProviderSource, string> = TOOL_NAMES;
 
-function until(unixSecs: number): string {
+function expiresText(unixSecs: number): string {
   const delta = unixSecs - Date.now() / 1000;
-  if (delta <= 0) return "now";
+  if (delta <= 0) return t("limits.expiresNow");
   const days = Math.floor(delta / 86_400);
   const hours = Math.floor((delta % 86_400) / 3600);
-  if (days > 0) return `${days}d ${hours}h`;
-  return `${hours}h ${Math.floor((delta % 3600) / 60)}m`;
+  const minutes = Math.floor((delta % 3600) / 60);
+  return t("limits.expires", { time: days > 0 ? `${days}d ${hours}h` : `${hours}h ${minutes}m` });
 }
 
 /** Live limits per provider: a meter per limit with an even-pace tick, resets as expiry bars, values last. */
@@ -34,9 +37,10 @@ export function LimitsList(props: { providers: ProviderUsage[]; buckets?: HourBu
                 <span class="limits__plan">{provider.plan}</span>
               </Show>
               <Show when={staleLabel(provider.fetchedAt)}>{(label) => <span class="usage-stale">{label()}</span>}</Show>
+              <DashboardLink source={provider.source} />
             </div>
             <Show when={provider.status === "error" || (!provider.limits.length && !(provider.info ?? []).length)}>
-              <p class="limits__note">{provider.note}</p>
+              <p class="limits__note">{whyText(provider.note ?? "")}</p>
             </Show>
             <For each={provider.limits}>
               {(limit) => (
@@ -55,8 +59,8 @@ export function LimitsList(props: { providers: ProviderUsage[]; buckets?: HourBu
             >
               {(row) => (
                 <div class="limits__value">
-                  <span>{row.label}</span>
-                  <strong>{row.detail}</strong>
+                  <span>{labelText(row.label)}</span>
+                  <strong>{rowDetail(row)}</strong>
                 </div>
               )}
             </For>
@@ -64,7 +68,7 @@ export function LimitsList(props: { providers: ProviderUsage[]; buckets?: HourBu
         )}
       </For>
       <Show when={!props.providers.length}>
-        <p class="limits__note">No connected provider for this source.</p>
+        <p class="limits__note">{t("limits.none")}</p>
       </Show>
     </div>
   );
@@ -75,16 +79,20 @@ function LimitMeter(props: { limit: UsageLimit; runOut: string | null }) {
   const reset = () =>
     props.limit.resetsIn && !["n/a", "unknown"].includes(props.limit.resetsIn)
       ? props.limit.resetsIn === "monthly"
-        ? "resets monthly"
-        : `resets in ${props.limit.resetsIn}`
+        ? t("limits.resetsMonthly")
+        : t("detail.resetsIn", { time: props.limit.resetsIn })
       : "";
   return (
-    <div class="limit">
+    <div class="limit" data-tip={resetTitle(props.limit)}>
       <div class="limit__top">
-        <span class="limit__label">{props.limit.label}</span>
+        <span class="limit__label">{labelText(props.limit.label)}</span>
         <span class="limit__pct">{props.limit.usedPercent}%</span>
       </div>
-      <span class="meter" role="img" aria-label={`${props.limit.label} ${props.limit.usedPercent}% used`}>
+      <span
+        class="meter"
+        role="img"
+        aria-label={t("limits.used", { limit: labelText(props.limit.label), percent: props.limit.usedPercent })}
+      >
         <span
           class="meter__fill"
           style={{
@@ -93,16 +101,16 @@ function LimitMeter(props: { limit: UsageLimit; runOut: string | null }) {
           }}
         />
         <Show when={p()}>
-          {(pc) => <span class="meter__tick" style={{ left: `${pc().elapsed * 100}%` }} title="Even pace" />}
+          {(pc) => <span class="meter__tick" style={{ left: `${pc().elapsed * 100}%` }} title={t("panel.evenPace")} />}
         </Show>
       </span>
       <div class="limit__meta">
-        <span>{props.limit.detail ?? reset()}</span>
+        <span>{props.limit.detail ? detailText(props.limit.detail) : reset()}</span>
         <Show when={p()}>
           {(pc) => (
             <span class={pc().spent ? "limit__spent" : pc().ahead ? "limit__ahead" : ""}>
-              {pc().spent ? "■ Limit reached · " : pc().ahead ? "▲ Ahead of pace · " : ""}
-              {Math.round(pc().elapsed * 100)}% of window gone
+              {pc().spent ? `■ ${t("limit.reached")} · ` : pc().ahead ? `▲ ${t("limits.ahead")} · ` : ""}
+              {t("limits.elapsed", { percent: Math.round(pc().elapsed * 100) })}
             </span>
           )}
         </Show>
@@ -123,22 +131,28 @@ function ResetMeter(props: { grant: ResetGrant }) {
   return (
     <div class="limit">
       <div class="limit__top">
-        <span class="limit__label" title={props.grant.title}>
-          Limit reset{props.grant.count > 1 ? ` ×${props.grant.count}` : ""}
+        <span class="limit__label" title={labelText(props.grant.title)}>
+          {t("label.limitReset")}
+          {props.grant.count > 1 ? ` ×${props.grant.count}` : ""}
         </span>
-        <span class="limit__pct">expires in {until(props.grant.expiresAt)}</span>
+        <span class="limit__pct" data-tip={expiryTitle([props.grant])}>
+          {expiresText(props.grant.expiresAt)}
+        </span>
       </div>
       <Show when={spent() !== null}>
         <span
           class="meter"
           role="img"
-          aria-label={`${props.grant.title}, ${Math.round(spent()! * 100)}% of its time gone`}
+          aria-label={t("limits.grantChart", {
+            title: labelText(props.grant.title),
+            percent: Math.round(spent()! * 100),
+          })}
         >
           <span class="meter__fill" style={{ width: `${spent()! * 100}%`, background: usageTone(spent()! * 100) }} />
         </span>
       </Show>
       <div class="limit__meta">
-        <span class="limit__grant">{props.grant.title}</span>
+        <span class="limit__grant">{labelText(props.grant.title)}</span>
       </div>
     </div>
   );

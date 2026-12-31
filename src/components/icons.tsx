@@ -93,6 +93,16 @@ export function ExternalIcon() {
   );
 }
 
+export function GlobeIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.75" />
+      <ellipse cx="8" cy="8" rx="2.5" ry="5.75" />
+      <path d="M2.25 8h11.5" />
+    </svg>
+  );
+}
+
 /** Tool marks as SVG path data, shared by the icons below and the tray rings (canvas). */
 export const LOGOS = {
   claude: {
@@ -201,5 +211,17 @@ export function ModelMark(props: { source: string }) {
     <span class="brand-mark brand-mark--codex" title="Codex / OpenAI">
       <CodexIcon />
     </span>
+  );
+}
+
+/** Three linked dots: sharing. */
+export function ShareIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <circle cx="12" cy="3.5" r="1.75" />
+      <circle cx="4" cy="8" r="1.75" />
+      <circle cx="12" cy="12.5" r="1.75" />
+      <path d="m5.55 7.1 4.9-2.7M5.55 8.9l4.9 2.7" />
+    </svg>
   );
 }

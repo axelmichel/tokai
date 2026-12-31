@@ -455,7 +455,7 @@ pub(super) fn bundle_from_codex(usage: &CodexUsage, ctx: CodexContext<'_>) -> Pr
             info,
             fetched_at: None,
             status: crate::providers::ProviderStatus::Connected,
-            resets: Vec::new(),
+            ..Default::default()
         },
         models: Vec::new(),
         account: AccountInfo {

@@ -3,7 +3,16 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { activeCopies, downloads, loadSnapshots, numbersHtml, viewDays, withStars } from "./numbers-page.mjs";
+import { starLine } from "./numbers-charts.mjs";
+import {
+  activeCopies,
+  downloads,
+  loadSnapshots,
+  numbersHtml,
+  viewDays,
+  weeklyStars,
+  withStars,
+} from "./numbers-page.mjs";
 import { assetKind, releaseCounts, snapshot } from "./stats-snapshot.mjs";
 
 const asset = (name, download_count) => ({ name, download_count });
@@ -131,4 +140,30 @@ test("snapshots load from a folder, oldest first, skipping damaged files", () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const reading = (takenAt, stars) => ({ takenAt, repo: { stars } });
+
+test("stars: one reading per Monday-to-Monday week, the later one kept", () => {
+  const points = weeklyStars([
+    reading("2026-12-14T06:17:00Z", 10), // Monday
+    reading("2026-12-15T02:00:00Z", 11), // Tuesday, run by hand: same week
+    reading("2026-12-21T06:17:00Z", 14), // next Monday
+  ]);
+  assert.deepEqual(
+    points.map((p) => p.value),
+    [11, 14],
+  );
+  assert.equal(weeklyStars([reading("2026-12-14T06:17:00Z", 10), reading("2026-12-15T02:00:00Z", 10)]).length, 1);
+});
+
+test("stars: an unchanged count draws a level line through the middle, not along the floor", () => {
+  const svg = starLine([
+    { at: "2026-12-14T06:17:00Z", value: 10 },
+    { at: "2026-12-21T06:17:00Z", value: 10 },
+  ]);
+  const ys = [...svg.matchAll(/<circle cx="[\d.]+" cy="([\d.]+)"/g)].map((m) => Number(m[1]));
+  assert.equal(ys.length, 2);
+  assert.equal(ys[0], ys[1]);
+  assert.ok(ys[0] > 40 && ys[0] < 150, `the line sits mid-chart (y=${ys[0]})`);
 });

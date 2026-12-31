@@ -1,8 +1,9 @@
+import { t } from "./i18n.ts";
 import type { ActiveSession } from "./types";
 
 /**
  * Warning flags for the Active agents card, ported from Token Furnace
- * (`core/analyze/flags.ts`). Pure, with type-only imports, so
+ * (`core/analyze/flags.ts`). Pure, so
  * `node src/lib/sessionFlags.check.ts` can check it.
  */
 
@@ -27,53 +28,34 @@ export const WAKEUPS = 50;
 /** Turns per human prompt that mark an autonomous loop with no stop condition. */
 export const TURNS_PER_PROMPT = 200;
 
+/** One warning: its kind, and the numbers its texts name. */
 export type SessionFlag = {
   kind: "context" | "long-lived" | "reads" | "wakeups" | "loop";
-  /** Short chip text. */
-  label: string;
-  /** Why it costs tokens and what to do, for the tooltip. */
-  hint: string;
+  values: Record<string, number>;
 };
+
+/** Short chip text. `say` is `english` in an agent's prompt. */
+export const flagLabel = (flag: SessionFlag, say = t): string => say(`flag.label.${flag.kind}`);
+
+/** Why it costs tokens and what to do, for the tooltip. */
+export const flagHint = (flag: SessionFlag, say = t): string => say(`flag.hint.${flag.kind}`, flag.values);
 
 /** The flags for one session at `nowSecs`. A context exactly at its target is within target. */
 export function sessionFlags(s: ActiveSession, nowSecs: number): SessionFlag[] {
   const flags: SessionFlag[] = [];
   const target = CONTEXT_TARGET[s.source];
   if (target && s.contextTokens > target) {
-    flags.push({
-      kind: "context",
-      label: "Large context",
-      hint: `Context ${Math.round(s.contextTokens / 1000)}k is over the ${target / 1000}k target. Every turn re-reads it: compact or start a fresh session.`,
-    });
+    const context = Math.round(s.contextTokens / 1000);
+    flags.push({ kind: "context", values: { context, target: target / 1000 } });
   }
   const hours = (nowSecs - s.startedAt) / 3600;
   if (hours >= LONG_LIVED_HOURS) {
-    flags.push({
-      kind: "long-lived",
-      label: "Long-lived",
-      hint: `Running for ${Math.round(hours)}h, over ${LONG_LIVED_HOURS}h. Start one fresh session per task.`,
-    });
+    flags.push({ kind: "long-lived", values: { hours: Math.round(hours), max: LONG_LIVED_HOURS } });
   }
-  if (s.reads >= CALLER_READS) {
-    flags.push({
-      kind: "reads",
-      label: "Caller reads",
-      hint: `${s.reads} file and log reads in the session itself. Send multi-range reads and log parsing to a cheap read-only subagent.`,
-    });
-  }
-  if (s.wakeups >= WAKEUPS) {
-    flags.push({
-      kind: "wakeups",
-      label: "Wakeups",
-      hint: `${s.wakeups} teammate, task or cross-session messages, each a full-context turn. Ask for one report at the end.`,
-    });
-  }
+  if (s.reads >= CALLER_READS) flags.push({ kind: "reads", values: { count: s.reads } });
+  if (s.wakeups >= WAKEUPS) flags.push({ kind: "wakeups", values: { count: s.wakeups } });
   if (s.turns / Math.max(s.prompts, 1) >= TURNS_PER_PROMPT) {
-    flags.push({
-      kind: "loop",
-      label: "Loop",
-      hint: `${s.turns} turns for ${s.prompts} human prompts. Give the loop a stop condition and a turn or time budget.`,
-    });
+    flags.push({ kind: "loop", values: { count: s.turns, prompts: s.prompts } });
   }
   return flags;
 }

@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { t } from "../../lib/i18n";
 import { openUpdate, openWhatsNew } from "../../lib/takeover";
 import { waitingUpdate } from "../../lib/updates";
 import "../../styles/updates.css";
@@ -15,7 +16,7 @@ export default function VersionChip() {
         <button
           type="button"
           class="app-version app-version--button"
-          title={`Tokai version ${__APP_VERSION__}: what's new`}
+          title={t("version.whatsNew", { version: __APP_VERSION__ })}
           onClick={openWhatsNew}
         >
           v{__APP_VERSION__}
@@ -26,11 +27,11 @@ export default function VersionChip() {
         <button
           type="button"
           class="app-update"
-          title={`Tokai ${update().version} is available (you have ${update().current}). Click to update.`}
+          title={t("version.available", { version: update().version, current: update().current })}
           onClick={openUpdate}
         >
           <span class="app-update__ping" aria-hidden="true" />
-          Update to {update().version}
+          {t("version.update", { version: update().version })}
         </button>
       )}
     </Show>

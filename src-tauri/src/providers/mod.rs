@@ -4,26 +4,30 @@
 //! reconstruction). Prefer live reported data; fall back without inventing numbers.
 
 mod agy;
+pub(crate) mod checks;
 pub(crate) mod claude;
 mod codex;
 mod collect;
 mod cursor;
+mod error;
 mod hero;
 pub(crate) mod history;
 mod jwt;
 mod merge;
 mod meter;
+mod net;
 mod opencode;
+mod os_crypt;
 pub(crate) mod paths;
 mod registry;
 pub(crate) mod reset_feed;
 mod secrets;
 mod snapshot;
 mod timefmt;
+mod unavailable;
 
+pub(crate) use error::ProviderError;
 pub(crate) use snapshot::*;
-
-use std::fmt;
 
 /// One provider's contribution before merge.
 #[derive(Debug, Clone)]
@@ -45,22 +49,6 @@ pub(crate) struct ProviderBundle {
     pub confidence: Confidence,
     pub note: String,
     pub updated_at: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) enum ProviderError {
-    Io(String),
-    Parse(String),
-    Missing(String),
-    Auth(String),
-}
-
-impl fmt::Display for ProviderError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(m) | Self::Parse(m) | Self::Missing(m) | Self::Auth(m) => write!(f, "{m}"),
-        }
-    }
 }
 
 pub(crate) trait UsageProvider: Send + Sync {
@@ -94,6 +82,10 @@ mod read_only_tests {
     fn no_adapter_writes_or_refreshes_credentials() {
         let sources = [
             include_str!("claude/oauth.rs"),
+            include_str!("claude/sign_in.rs"),
+            include_str!("claude/desktop.rs"),
+            include_str!("codex/wsl.rs"),
+            include_str!("codex/entry.rs"),
             include_str!("claude/local.rs"),
             include_str!("claude/account.rs"),
             include_str!("claude/homes.rs"),
@@ -101,6 +93,10 @@ mod read_only_tests {
             include_str!("codex/mod.rs"),
             include_str!("cursor/mod.rs"),
             include_str!("cursor/safe_storage.rs"),
+            include_str!("cursor/sign_in.rs"),
+            include_str!("cursor/cli.rs"),
+            include_str!("os_crypt/mod.rs"),
+            include_str!("os_crypt/cbc.rs"),
             include_str!("opencode/mod.rs"),
             include_str!("agy/mod.rs"),
         ];

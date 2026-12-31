@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::alerts::{Alert, AlertSettings};
+use crate::text::t;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// A message is sent at most this many times per channel, then dropped.
@@ -199,8 +200,8 @@ pub(crate) fn send_test(settings: &AlertSettings, channel: Channel) -> Result<()
     let req = request(
         settings,
         channel,
-        "Tokai test notification",
-        "Alerts will arrive here.",
+        &t("alert.test", &[]),
+        &t("alert.testPhone", &[]),
     );
     post(channel, &req)
 }

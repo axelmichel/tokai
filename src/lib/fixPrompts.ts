@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
-import { LEAK_TITLES, type LeakIssue, leakMeasure } from "./insights";
-import type { SessionFlag } from "./sessionFlags";
+import { english } from "./i18n";
+import { type LeakIssue, leakMeasure, leakTitle } from "./insights";
+import { flagHint, flagLabel, type SessionFlag } from "./sessionFlags";
 import { TOOL_NAMES } from "./sessions";
 import type { ActiveSession, ConfigCheck } from "./types";
 
@@ -8,7 +9,8 @@ import type { ActiveSession, ConfigCheck } from "./types";
  * Copy-to-agent prompts for the Checkup tab and the Active agents flags,
  * after Token Furnace's `issuePrompt` / `sessionFixPrompt`. Each one carries
  * what another agent needs to find the problem, why it costs tokens and
- * what to change.
+ * what to change. They stay in English in every language: an agent reads
+ * them, and writes its rules beside the ones already there.
  */
 
 /** Where each tool keeps the rules its agent follows. */
@@ -44,7 +46,7 @@ export function sessionFixPrompt(s: ActiveSession, flag: SessionFlag, title: str
   const tool = TOOL_NAMES[s.source] ?? s.source;
   const rules = RULES[s.source] ?? "AGENTS.md";
   return [
-    `Token leak to fix in one ${tool} session: ${flag.label}.`,
+    `Token leak to fix in one ${tool} session: ${flagLabel(flag, english)}.`,
     "",
     "Find the session:",
     `- Agent: ${tool}`,
@@ -53,7 +55,7 @@ export function sessionFixPrompt(s: ActiveSession, flag: SessionFlag, title: str
     `- Title: ${title || "(untitled)"}`,
     `- State: ${s.model || "unknown model"}, ${s.turns} recent turns, context ${Math.round(s.contextTokens / 1000)}k`,
     "",
-    `Measured: ${flag.hint}`,
+    `Measured: ${flagHint(flag, english)}`,
     `Why it costs tokens: ${WHY[flag.kind]}`,
     "",
     "What to do:",
@@ -74,14 +76,15 @@ export function leakFixPrompt(issue: LeakIssue): string {
   const listed = issue.sessions.slice(0, LISTED);
   const more = issue.sessions.length - listed.length;
   return [
-    `Token leak to fix across ${issue.sessions.length} past ${tool} sessions: ${LEAK_TITLES[issue.kind]}.`,
+    `Token leak to fix across ${issue.sessions.length} past ${tool} sessions: ${leakTitle(issue.kind, english)}.`,
     `They used ${Math.round(issue.share * 100)}% of the weighted tokens of the last 30 days.`,
     "",
     `Why it costs tokens: ${WHY[issue.kind]}`,
     "",
     "Sessions, largest first:",
     ...listed.map(
-      (s) => `- ${s.path} (${s.project || "unknown project"}, ${day(s.lastAt)}: ${leakMeasure(s, issue.kind)})`,
+      (s) =>
+        `- ${s.path} (${s.project || "unknown project"}, ${day(s.lastAt)}: ${leakMeasure(s, issue.kind, english)})`,
     ),
     ...(more > 0 ? [`- and ${more} more`] : []),
     "",

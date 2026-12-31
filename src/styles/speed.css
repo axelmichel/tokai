@@ -1,0 +1,34 @@
+/* Token speed (issue 101): the Live card's "context · speed" cell and the Models table's Avg tok/s column. */
+
+.agents__ctx {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.agents__speed {
+  color: var(--tokai-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.agents__speed::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--tokai-muted);
+}
+
+/* No new turn for two minutes: the figure is history, not live output. */
+.agents__speed.is-idle {
+  opacity: 0.45;
+}
+
+.model-table td[title] {
+  cursor: help;
+}
+
+.model-table .num--none {
+  color: var(--tokai-muted);
+}

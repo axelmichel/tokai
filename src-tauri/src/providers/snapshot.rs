@@ -2,12 +2,13 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Confidence {
     High,
     Medium,
     Low,
+    #[default]
     Unavailable,
 }
 
@@ -94,7 +95,7 @@ pub(crate) enum ProviderStatus {
     Error,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ProviderUsage {
     pub id: String,
@@ -125,6 +126,11 @@ pub(crate) struct ProviderUsage {
     pub fetched_at: Option<i64>,
     #[serde(default)]
     pub status: ProviderStatus,
+    /// The read failed only because the service could not be reached or did
+    /// not answer in time (a computer just woken, no network): the panel says so, offers no problem
+    /// report and reads again soon.
+    #[serde(default)]
+    pub offline: bool,
     /// Limit resets that can be spent, each with its expiry.
     #[serde(default)]
     pub resets: Vec<ResetGrant>,
@@ -224,12 +230,42 @@ pub(crate) struct ClaudeAccountView {
     pub models: Vec<ModelUsage>,
 }
 
+/// One place a tool's sign-in was looked for, and what it held. Places are
+/// named for people ("Cursor IDE", "Claude app"), never by path.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SignInCheck {
+    pub place: String,
+    pub state: CheckState,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CheckState {
+    /// The sign-in this read used.
+    Used,
+    /// A working sign-in kept as the fallback.
+    Ready,
+    Expired,
+    SignedOut,
+    /// There, but it could not be read (a locked keyring, a refused prompt).
+    Unreadable,
+    /// Not looked at: an earlier place already gave a working sign-in.
+    Skipped,
+    /// The app is installed, but Tokai reads its figures elsewhere.
+    Present,
+    NotFound,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UsageSnapshot {
     /// Providers still being collected (a partial snapshot); empty once complete.
     #[serde(default)]
     pub pending: Vec<String>,
+    /// Per tool, where its sign-in was looked for on this read.
+    #[serde(default)]
+    pub checks: std::collections::BTreeMap<String, Vec<SignInCheck>>,
     pub updated_at: String,
     /// The first Claude account's; every account's own is in `claude_accounts`.
     pub account: AccountInfo,

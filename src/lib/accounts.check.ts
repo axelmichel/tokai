@@ -5,7 +5,8 @@
 
 import { accountLabel, accountOf, claudeView, owns, pendingFor, withAccount } from "./accounts.ts";
 import { tokensBetween, weeklyOf } from "./burn.ts";
-import { byModel, columns } from "./history.ts";
+import { byModel } from "./history.ts";
+import { columns } from "./historyColumns.ts";
 import { chartSeries, seriesShares } from "./series.ts";
 import { trayRings } from "./trayRings.ts";
 import type { HourBucket, ProviderUsage, UsageSnapshot } from "./types.ts";

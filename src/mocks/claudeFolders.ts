@@ -1,4 +1,4 @@
-import type { ClaudeFolderRow } from "../lib/types";
+import type { ClaudeFolderRow } from "../lib/claudeFolders";
 
 /** Browser preview: two made-up Claude Code folders and one hidden. */
 export function sampleClaudeFolders(): ClaudeFolderRow[] {

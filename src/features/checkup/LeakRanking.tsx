@@ -1,7 +1,9 @@
 import { createMemo, For, Show } from "solid-js";
 import { createCopy, leakFixPrompt } from "../../lib/fixPrompts";
 import { HISTORY_DAYS } from "../../lib/history";
-import { LEAK_TITLES, leakIssues, leakMeasure } from "../../lib/insights";
+import { t } from "../../lib/i18n";
+import { leakIssues, leakMeasure, leakTitle } from "../../lib/insights";
+import { dateLocale } from "../../lib/language";
 import { TOOL_NAMES } from "../../lib/sessions";
 import type { UsageHistory } from "../../lib/types";
 
@@ -16,19 +18,15 @@ const SHOWN = 3;
 export default function LeakRanking(props: { history: UsageHistory | null }) {
   const issues = createMemo(() => (props.history ? leakIssues(props.history) : []));
   const { copied, copy } = createCopy();
-  const day = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const day = (at: number) => new Date(at * 1000).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" });
   return (
     <section class="card checkup__card">
       <div class="limits__head">
-        <span class="limits__name">Leaks in the last {HISTORY_DAYS} days</span>
+        <span class="limits__name">{t("checkup.leaks", { count: HISTORY_DAYS })}</span>
       </div>
       <Show
         when={issues().length}
-        fallback={
-          <p class="chart-empty">
-            {props.history ? "No session in the last 30 days crossed a leak threshold." : "Reading history…"}
-          </p>
-        }
+        fallback={<p class="chart-empty">{t(props.history ? "checkup.noLeaks" : "checkup.readingHistory")}</p>}
       >
         <For each={issues()}>
           {(issue) => {
@@ -38,23 +36,25 @@ export default function LeakRanking(props: { history: UsageHistory | null }) {
                 <span class="checkup__dot" aria-hidden="true" />
                 <div class="checkup__text">
                   <div class="checkup__name">
-                    {LEAK_TITLES[issue.kind]}
+                    {leakTitle(issue.kind)}
                     <span class="checkup__value">
-                      {TOOL_NAMES[issue.source]} · {issue.sessions.length}{" "}
-                      {issue.sessions.length === 1 ? "session" : "sessions"} · {Math.round(issue.share * 100)}% of
-                      tokens
+                      {t(issue.sessions.length === 1 ? "checkup.leakOne" : "checkup.leakMany", {
+                        tool: TOOL_NAMES[issue.source],
+                        count: issue.sessions.length,
+                        percent: Math.round(issue.share * 100),
+                      })}
                     </span>
                   </div>
                   <For each={issue.sessions.slice(0, SHOWN)}>
                     {(s) => (
                       <div class="checkup__detail" title={s.path}>
-                        {s.project || "unknown project"} · {day(s.lastAt)} · {leakMeasure(s, issue.kind)}
+                        {s.project || t("checkup.unknownProject")} · {day(s.lastAt)} · {leakMeasure(s, issue.kind)}
                       </div>
                     )}
                   </For>
                 </div>
                 <button class="checkup__copy" type="button" onClick={() => void copy(key, leakFixPrompt(issue))}>
-                  {copied(key) ? "Copied" : "Copy fix prompt"}
+                  {t(copied(key) ? "share.copied" : "copy.prompt")}
                 </button>
               </div>
             );

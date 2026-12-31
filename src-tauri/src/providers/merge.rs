@@ -51,6 +51,7 @@ pub(super) fn merge_results(defs: &[ProviderDef], results: &[Option<Collected>])
         .collect();
     let mut snapshot = merge_accounts(bundles, &notes, worst, updated_at, &homes);
     snapshot.pending = pending;
+    snapshot.checks = checks::all();
     for (index, view) in snapshot.claude_accounts.iter_mut().enumerate() {
         let Some(err) = claude_errors.get(&view.provider) else {
             continue;
@@ -72,48 +73,11 @@ pub(super) fn worse_for(worst: Confidence, err: &ProviderError) -> Confidence {
     }
 }
 
-/// Keeps a failed or missing provider visible with its reason instead of
-/// dropping it. `Missing` means not set up; anything else is an error.
+/// Keeps a failed or missing provider visible with its reason, under its own id.
 pub(super) fn unavailable_bundle(def: &ProviderDef, err: &ProviderError) -> ProviderBundle {
-    let reason = err.to_string();
-    let status = match err {
-        ProviderError::Missing(_) => ProviderStatus::NotSetUp,
-        _ => ProviderStatus::Error,
-    };
-    ProviderBundle {
-        provider: ProviderUsage {
-            id: def.id.clone(),
-            name: def.name.into(),
-            symbol: def.symbol.into(),
-            plan: "Unavailable".into(),
-            account_type: String::new(),
-            has_api: false,
-            source: def.source.into(),
-            limits: Vec::new(),
-            confidence: Confidence::Unavailable,
-            note: reason.clone(),
-            hero_label: None,
-            info: Vec::new(),
-            fetched_at: None,
-            status,
-            resets: Vec::new(),
-        },
-        models: Vec::new(),
-        account: unknown_account("", ""),
-        session_used_percent: None,
-        session_resets_in: None,
-        weekly_used_percent: None,
-        weekly_resets_in: None,
-        extra_used_percent: None,
-        extra_detail: None,
-        api_used_percent: None,
-        api_detail: None,
-        resets_in: None,
-        reset_detail: None,
-        confidence: Confidence::Unavailable,
-        note: reason,
-        updated_at: None,
-    }
+    let mut bundle = super::unavailable::unavailable_bundle(def.source, def.name, def.symbol, err);
+    bundle.provider.id.clone_from(&def.id);
+    bundle
 }
 
 /// Each source's share of the summed model percents.
@@ -234,6 +198,7 @@ fn merge_accounts(
 
     UsageSnapshot {
         pending: Vec::new(),
+        checks: Default::default(),
         updated_at: updated_at.unwrap_or_else(chrono_now_iso),
         account,
         kpis,
@@ -306,6 +271,7 @@ mod status_tests {
         let expired = ProviderError::Auth("Codex sign-in expired.".into());
         let bundle = unavailable_bundle(&def("codex"), &expired);
         assert_eq!(bundle.provider.status, ProviderStatus::Error);
+        assert!(!bundle.provider.offline);
         assert_eq!(
             worse_for(Confidence::High, &expired),
             Confidence::Unavailable
@@ -313,8 +279,19 @@ mod status_tests {
     }
 
     #[test]
+    fn offline_is_a_failed_read_marked_offline() {
+        let offline = ProviderError::Offline(
+            "No connection to Cursor: api2.cursor.sh could not be reached.".into(),
+        );
+        let bundle = unavailable_bundle(&def("cursor"), &offline);
+        assert_eq!(bundle.provider.status, ProviderStatus::Error);
+        assert!(bundle.provider.offline);
+        assert!(bundle.provider.note.starts_with("No connection to Cursor"));
+    }
+
+    #[test]
     fn a_failed_claude_keeps_its_place_and_reason() {
-        let err = ProviderError::Missing("Install Claude Code, then run claude /login.".into());
+        let err = ProviderError::Missing("Install Claude Code, then run claude auth login.".into());
         let snap = merge_bundles(
             vec![unavailable_bundle(&def("claude-code"), &err)],
             &[],
@@ -403,7 +380,7 @@ mod partial_tests {
         work.id = "claude-code@0a1b2c3d".into();
         list.insert(1, work);
         let first = Some(Err(ProviderError::Auth("expired".into())));
-        let second = Some(Err(ProviderError::Missing("Run claude /login.".into())));
+        let second = Some(Err(ProviderError::Missing("Run claude auth login.".into())));
         let results = vec![first, second, None, None, None, None];
         let snap = merge_results(&list, &results);
         let ids: Vec<&str> = snap.providers.iter().map(|p| p.id.as_str()).collect();
@@ -418,7 +395,7 @@ mod partial_tests {
         assert!(snap.claude_accounts[1]
             .account
             .plan_mode_note
-            .ends_with("Run claude /login."));
+            .ends_with("Run claude auth login."));
         assert!(
             snap.account.plan_mode_note.ends_with("expired"),
             "{}",

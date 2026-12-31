@@ -1,4 +1,6 @@
 import type { Weekly } from "../../lib/burn";
+import { cadenceText, labelText } from "../../lib/i18n";
+import { dateLocale } from "../../lib/language";
 import { cadence } from "../../lib/trayStatus";
 
 /** Helpers shared by the Live cards (burn gauge, quota chart). */
@@ -7,7 +9,7 @@ export const HOUR = 3600;
 
 /** "Sun 11:54" in the user's locale, 24-hour clock. */
 export function when(unixSecs: number): string {
-  return new Date(unixSecs * 1000).toLocaleString(undefined, {
+  return new Date(unixSecs * 1000).toLocaleString(dateLocale(), {
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
@@ -66,7 +68,7 @@ export function scheduleTitle(part: Weekly[]): string {
   const labels = part.map((w) => w.limit.label);
   const kind = cadence(part[0].end - part[0].start);
   const named = kind !== null && labels.some((l) => l.toLowerCase().includes(kind));
-  return [...labels, ...(kind && !named ? [kind] : [])].join(" · ");
+  return [...labels.map(labelText), ...(kind && !named ? [cadenceText(kind)] : [])].join(" · ");
 }
 
 /** One window: the even-pace lines of the two limits are the same line. */
@@ -112,11 +114,11 @@ export function offChartText(limits: Weekly[]): string {
   return tools
     .map((name) => {
       const own = limits.filter((w) => w.name === name);
-      return `${name}: ${own.map((w) => `${w.limit.label} ${w.limit.usedPercent}%`).join(", ")}`;
+      return `${name}: ${own.map((w) => `${labelText(w.limit.label)} ${w.limit.usedPercent}%`).join(", ")}`;
     })
     .join(" · ");
 }
 
 /** "Codex", or "Cursor · Grok Bot weekly" when a tool's limits are drawn one by one. */
-export const limitName = (w: Weekly) => (w.meterOnly ? `${w.name} · ${w.limit.label}` : w.name);
+export const limitName = (w: Weekly) => (w.meterOnly ? `${w.name} · ${labelText(w.limit.label)}` : w.name);
 export const limitKey = (w: Weekly) => `${w.id}:${w.limit.label}`;

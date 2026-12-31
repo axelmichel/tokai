@@ -212,6 +212,7 @@ mod tests {
             last_at,
             hour_tokens: 0,
             context_tokens: 0,
+            speed: Default::default(),
             leaks: Default::default(),
             agents: Agents {
                 parent_id: parent.map(str::to_string),

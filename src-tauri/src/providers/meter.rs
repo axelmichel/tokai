@@ -78,7 +78,7 @@ pub(super) fn bundle(meta: Meters<'_>, limits: Vec<UsageLimit>) -> ProviderBundl
             info: Vec::new(),
             fetched_at: None,
             status: ProviderStatus::Connected,
-            resets: Vec::new(),
+            ..Default::default()
         },
         models: Vec::new(),
         account: AccountInfo {

@@ -9,6 +9,7 @@
 //! Settings can turn the icon off (`prefs.rs`): then Tokai acts as with no tray.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
@@ -18,6 +19,7 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
 
+use crate::text::t;
 use crate::window;
 
 mod prefs;
@@ -131,13 +133,45 @@ pub(crate) fn setup(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The menu's plain actions, id and text, in the order `actions_menu` keeps them.
+const ACTIONS: [(&str, &str); 4] = [
+    ("show", "tray.show"),
+    ("refresh", "tray.refresh"),
+    ("analytics", "tray.analytics"),
+    ("quit", "tray.quit"),
+];
+
+/// Every tray menu's actions, so a new language can retitle them in place.
+static ACTION_ITEMS: Mutex<Vec<[MenuItem<Wry>; ACTIONS.len()]>> = Mutex::new(Vec::new());
+
+fn keep_actions(items: [MenuItem<Wry>; ACTIONS.len()]) {
+    let mut kept = ACTION_ITEMS.lock().unwrap_or_else(|e| e.into_inner());
+    kept.push(items);
+}
+
+/// The language changed: every tray menu says the same in the new one. The figures
+/// at the top follow when the panel sends them again. Main thread only.
+pub(crate) fn relabel(app: &AppHandle) {
+    let menus = ACTION_ITEMS.lock().unwrap_or_else(|e| e.into_inner());
+    for items in menus.iter() {
+        for (item, (_, key)) in items.iter().zip(ACTIONS) {
+            let _ = item.set_text(t(key, &[]));
+        }
+    }
+    drop(menus);
+    prefs::relabel();
+    crate::update::relabel(app);
+}
+
 /// The actions every tray menu ends with (the Tokai icon's and each ring's).
 /// Their clicks reach `on_menu`, the one app-wide handler.
 pub(super) fn actions_menu(app: &AppHandle, tray: &str) -> tauri::Result<Menu<Wry>> {
     let login_on = app.autolaunch().is_enabled().unwrap_or(false);
-    let show = MenuItem::with_id(app, "show", "Show Tokai", true, None::<&str>)?;
-    let refresh = MenuItem::with_id(app, "refresh", "Refresh now", true, None::<&str>)?;
-    let analytics = MenuItem::with_id(app, "analytics", "Open Analytics…", true, None::<&str>)?;
+    let item =
+        |(id, key): (&str, &str)| MenuItem::with_id(app, id, t(key, &[]), true, None::<&str>);
+    let [show, refresh, analytics, quit] = ACTIONS;
+    let (show, refresh) = (item(show)?, item(refresh)?);
+    let (analytics, quit) = (item(analytics)?, item(quit)?);
     let update = MenuItem::with_id(
         app,
         "update",
@@ -145,9 +179,8 @@ pub(super) fn actions_menu(app: &AppHandle, tray: &str) -> tauri::Result<Menu<Wr
         true,
         None::<&str>,
     )?;
-    let login =
-        CheckMenuItem::with_id(app, "login", "Start at login", true, login_on, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Tokai", true, None::<&str>)?;
+    let login_title = t("tray.login", &[]);
+    let login = CheckMenuItem::with_id(app, "login", login_title, true, login_on, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
@@ -161,6 +194,7 @@ pub(super) fn actions_menu(app: &AppHandle, tray: &str) -> tauri::Result<Menu<Wr
             &quit,
         ],
     )?;
+    keep_actions([show, refresh, analytics, quit]);
     prefs::keep_login_item(tray, login);
     crate::update::keep_menu_item(update);
     Ok(menu)
@@ -228,8 +262,8 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
     let menu = actions_menu(app, TRAY_ID)?;
     #[cfg(target_os = "linux")]
     {
-        let status_item =
-            MenuItem::with_id(app, "status", "Checking limits…", false, None::<&str>)?;
+        let checking = t("tray.checking", &[]);
+        let status_item = MenuItem::with_id(app, "status", checking, false, None::<&str>)?;
         menu.prepend_items(&[&status_item, &PredefinedMenuItem::separator(app)?])?;
         status::set_menu_item(status_item);
     }
@@ -259,17 +293,17 @@ pub(crate) fn hint_once(app: &AppHandle) {
         return;
     }
     let place = if cfg!(target_os = "macos") {
-        "the menu bar"
+        "tray.reopenMenuBar"
     } else if cfg!(target_os = "windows") {
-        "the notification area"
+        "tray.reopenArea"
     } else {
-        "the tray"
+        "tray.reopenTray"
     };
     let shown = app
         .notification()
         .builder()
-        .title("Tokai is still running")
-        .body(format!("Open it again from its icon in {place}."))
+        .title(t("tray.stillRunning", &[]))
+        .body(t(place, &[]))
         .show();
     if let Err(err) = shown {
         log!("[tokai] tray hint not shown: {err}");

@@ -7,6 +7,9 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
+  /* A short window scrolls the sidebar, so Share Tokai at its foot stays reachable. */
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .side__group-label {
@@ -60,6 +63,34 @@
 }
 
 /* Tools that are not set up: after the others, muted, with a hollow dot. */
+/* Share Tokai at the foot of the sidebar (issue 148): its copy buttons open in place. */
+.side__share {
+  margin-top: auto;
+}
+
+.side__share > .side__btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.side__share-items {
+  display: flex;
+  flex-direction: column;
+  padding-left: 23px;
+}
+
+.side__btn.side__share-item {
+  padding: 6px 10px;
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.side__btn.side__share-item:hover,
+.side__share > .side__btn:hover {
+  color: var(--tokai-fg);
+}
+
 .side__btn.is-absent {
   color: color-mix(in srgb, var(--tokai-muted) 70%, transparent);
   font-weight: 500;

@@ -1,0 +1,105 @@
+/* Analytics → Live: when agents were working, a clock per day (issue 167). */
+
+.agent-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.agent-hours__top {
+  margin: 0;
+  color: var(--tokai-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.agent-hours__top strong {
+  color: var(--tokai-fg);
+  font-size: 16px;
+}
+
+.agent-hours__row,
+.agent-hours__axis {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 104px;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.agent-hours__day,
+.agent-hours__sum {
+  color: var(--tokai-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agent-hours__sum {
+  text-align: right;
+}
+
+.agent-hours__sum strong {
+  margin-right: 4px;
+  color: var(--tokai-fg);
+}
+
+.agent-hours__track {
+  position: relative;
+  height: 16px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.agent-hours__span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.agent-hours__span.is-working,
+.agent-hours__legend .is-working::before {
+  background: var(--tokai-accent);
+}
+
+.agent-hours__span.is-idle,
+.agent-hours__legend .is-idle::before {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.agent-hours__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 0;
+  margin: -2px 116px 0 64px;
+  color: var(--tokai-muted);
+  font-size: 11px;
+}
+
+.agent-hours__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 12px;
+  color: var(--tokai-muted);
+  font-size: 11.5px;
+}
+
+.agent-hours__legend span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.agent-hours__legend em {
+  margin-left: auto;
+  font-style: normal;
+}
+
+/* Stretches of a few minutes are thin: the one under the pointer lights up. */
+.agent-hours__span:hover {
+  filter: brightness(1.25);
+}

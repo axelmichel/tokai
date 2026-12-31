@@ -21,6 +21,58 @@ html.tokai-analytics-maximized .analytics {
   border: 0;
 }
 
+/* Linux: the window itself is cut to these corners, so Analytics reaches its edges. */
+html.tokai-analytics-rounded .analytics,
+html.tokai-analytics-square .analytics {
+  margin: 0;
+  height: 100%;
+}
+
+/* A compositor that ignores the cut (Hyprland, Sway, …) draws its own border and rounding (#93). */
+html.tokai-analytics-square .analytics {
+  border: 0;
+  border-radius: 0;
+}
+
+.analytics__grip {
+  display: none;
+  position: fixed;
+  z-index: 10;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+html.tokai-analytics-rounded:not(.tokai-analytics-maximized) .analytics__grip {
+  display: block;
+}
+
+.analytics__grip--NorthWest {
+  top: 0;
+  left: 0;
+  cursor: nw-resize;
+}
+
+.analytics__grip--NorthEast {
+  top: 0;
+  right: 0;
+  cursor: ne-resize;
+}
+
+.analytics__grip--SouthWest {
+  bottom: 0;
+  left: 0;
+  cursor: sw-resize;
+}
+
+.analytics__grip--SouthEast {
+  right: 0;
+  bottom: 0;
+  cursor: se-resize;
+}
+
 /* Back and brand | tabs, centered on the window | window buttons. */
 .analytics__topbar {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -99,4 +151,24 @@ html.tokai-analytics-maximized .analytics {
 .analytics__caption-btn:focus-visible {
   outline: 2px solid var(--tokai-accent);
   outline-offset: -2px;
+}
+
+/* Narrow windows: the tabs center between the name and the window buttons, not on
+   the window, and sit closer together, so the longest language never covers the name. */
+@media (max-width: 860px) {
+  .analytics__topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .analytics__lead {
+    gap: 7px;
+  }
+
+  .analytics__nav-btn {
+    padding-inline: 9px;
+  }
+
+  .analytics__caption-btn {
+    width: 38px;
+  }
 }

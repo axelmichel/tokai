@@ -1,9 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { HourBucket, SourceId, UsageHistory } from "./types";
+import { type RangeKey, rangeStart } from "./historyRanges.ts";
+import { readText, t } from "./i18n.ts";
+import { dateLocale, decimal } from "./language.ts";
+import type { DayTotals, HistorySource, HourBucket, ResetWindow, SourceId, UsageHistory } from "./types";
+import { ageText as wholeUnit } from "./usageRows.ts";
 
 type ProviderSource = Exclude<SourceId, "all">;
 
-/** The widest range Analytics offers. */
+/** The widest range read in 15-minute slots; longer ones use daily totals (`dailyTotals.ts`). */
 export const HISTORY_DAYS = 30;
 
 /**
@@ -30,13 +34,30 @@ export async function getUsageHistory(days = HISTORY_DAYS): Promise<UsageHistory
     });
   let timer = 0;
   const timeout = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(new Error("the history read is taking longer than usual")), TIMEOUT_MS);
+    timer = window.setTimeout(() => reject(new Error(t("analytics.readSlow"))), TIMEOUT_MS);
   });
   try {
     return await Promise.race([reading, timeout]);
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+/** Tokai's daily totals as kept now: finished days only, up to 24 months (issue 154). */
+export async function readDailyTotals(): Promise<DayTotals[]> {
+  if (isTauri()) return invoke<DayTotals[]>("get_daily_totals");
+  return (await import("../mocks/history")).sampleDays();
+}
+
+/** What each limit had left at its past resets, oldest first (issue 168). */
+export async function readResetLog(): Promise<ResetWindow[]> {
+  if (isTauri()) return invoke<ResetWindow[]>("get_reset_log");
+  return (await import("../mocks/resetLog")).sampleResetLog();
+}
+
+/** Reads each tool's older records into the daily totals, once; returns the tools that failed. */
+export async function fillDailyTotals(): Promise<HistorySource[]> {
+  return isTauri() ? invoke<HistorySource[]>("fill_daily_totals") : [];
 }
 
 /** The native read in progress, if any. */
@@ -85,6 +106,10 @@ export function mergeHistory(prev: UsageHistory | null, next: UsageHistory): Usa
       ...next.buckets.filter((b) => !carried.has(b.source)),
       ...prev.buckets.filter((b) => carried.has(b.source)),
     ],
+    work: [
+      ...(next.work ?? []).filter((w) => !carried.has(w.source)),
+      ...(prev.work ?? []).filter((w) => carried.has(w.source)),
+    ],
   };
 }
 
@@ -97,7 +122,6 @@ function rememberHistory(history: UsageHistory) {
   }
 }
 
-/** How old a read is: "just now", "12m ago", "3h ago", "2d ago". */
 /** What the Analytics status line adds per source: failed reads and cut-short ones. */
 export function sourceNotes(
   sources: UsageHistory["sources"],
@@ -106,29 +130,21 @@ export function sourceNotes(
 ): string {
   return sources
     .map((s) => {
-      if (s.readAt) return `. ${names[s.source]} failed, showing its read from ${ageText(s.readAt, nowMs)}`;
-      if (s.status === "partial") return `. ${names[s.source]} history is incomplete: ${s.note}`;
-      if (s.status === "error") return `. ${names[s.source]} failed: ${s.note}`;
+      const tool = names[s.source];
+      if (s.readAt) return t("analytics.sourceOld", { tool, age: ageText(s.readAt, nowMs) });
+      if (s.status === "partial") return t("analytics.sourceShort", { tool, note: readText(s.note) });
+      if (s.status === "error") return t("analytics.sourceFailed", { tool, note: readText(s.note) });
       return "";
     })
+    .filter(Boolean)
+    .map((note) => `. ${note}`)
     .join("");
 }
 
+/** How old a read is: "just now", "12m ago", "3h ago", "2d ago". */
 export function ageText(readAt: number, nowMs = Date.now()): string {
   const age = Math.max(0, Math.floor(nowMs / 1000) - readAt);
-  if (age < 60) return "just now";
-  if (age < 3600) return `${Math.floor(age / 60)}m ago`;
-  if (age < 86_400) return `${Math.floor(age / 3600)}h ago`;
-  return `${Math.floor(age / 86_400)}d ago`;
-}
-
-export type RangeKey = "today" | "7d" | "30d";
-
-/** Local midnight `days - 1` days ago, in unix seconds: Today = since midnight. */
-export function rangeStart(range: RangeKey, now = new Date()): number {
-  const days = range === "today" ? 1 : range === "7d" ? 7 : 30;
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
-  return Math.floor(start.getTime() / 1000);
+  return age < 60 ? t("ago.justNow") : t("ago.time", { time: wholeUnit(age) });
 }
 
 /** Tokens the model actually processed fresh: input, output and cache writes. Cache reads are separate. */
@@ -141,7 +157,7 @@ export function freshTokens(b: Pick<HourBucket, "input" | "output" | "cacheWrite
  * Kathmandu +5:45) is a slot edge; a slot's middle decides its day and hour.
  */
 export const SLOT = 900;
-const middle = (b: HourBucket) => b.hour + SLOT / 2;
+export const middle = (b: HourBucket) => b.hour + SLOT / 2;
 
 export function inRange(buckets: HourBucket[], range: RangeKey, source: SourceId, now = new Date()): HourBucket[] {
   const since = rangeStart(range, now);
@@ -174,88 +190,19 @@ export function sum(buckets: HourBucket[]): Totals {
 
 export const SOURCE_ORDER: ProviderSource[] = ["claude", "codex", "cursor", "opencode", "agy"];
 
-export type Column = {
-  /** Local start of the slot, unix seconds. */
-  start: number;
-  label: string;
-  /** Full label for tooltips. */
-  title: string;
-  /** Tokens by series: the tool, or `claude@<key>` for a further Claude account (see series.ts). */
-  bySource: Record<string, number>;
-  total: number;
-};
-
-const emptySources = (): Record<string, number> => ({ claude: 0, codex: 0, cursor: 0, opencode: 0, agy: 0 });
-
 /** `codex`, `claude`, or `claude@<key>` for a Claude account other than the default. */
 export function seriesKey(row: { source: string; account?: string }): string {
   return row.account ? `${row.source}@${row.account}` : row.source;
 }
 
-function addBucket(col: Column | undefined, b: HourBucket): void {
-  if (!col) return;
-  const key = seriesKey(b);
-  col.bySource[key] = (col.bySource[key] ?? 0) + freshTokens(b);
-  col.total += freshTokens(b);
-}
-
-/** Hourly columns for Today, daily columns otherwise, in local time. */
-export function columns(buckets: HourBucket[], range: RangeKey, now = new Date()): Column[] {
-  return range === "today" ? hourColumns(buckets, now) : dayColumns(buckets, range === "7d" ? 7 : 30, now);
-}
-
-function hourColumns(buckets: HourBucket[], now: Date): Column[] {
-  const cols: Column[] = [];
-  // Slots step through real instants, so a fall-back day has 25 and a
-  // spring-forward day 23, and a repeated hour keeps its own slot.
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() / 1000;
-  const hh = (secs: number) => String(new Date(secs * 1000).getHours()).padStart(2, "0");
-  const zone = (secs: number) =>
-    new Intl.DateTimeFormat(undefined, { timeZoneName: "short" })
-      .formatToParts(new Date(secs * 1000))
-      .find((p) => p.type === "timeZoneName")?.value ?? "";
-  const oddDay = next - midnight !== 86_400;
-  for (let start = midnight; start < next; start += 3600) {
-    const h = new Date(start * 1000).getHours();
-    cols.push({
-      start,
-      label: h % 6 === 0 ? `${hh(start)}:00` : "",
-      title: `${hh(start)}:00–${hh(start + 3600)}:00${oddDay ? ` ${zone(start)}` : ""}`,
-      bySource: emptySources(),
-      total: 0,
-    });
-  }
-  for (const b of buckets) addBucket(cols[Math.floor((middle(b) - midnight) / 3600)], b);
-  return cols;
-}
-
-function dayLabel(day: Date, days: number, ago: number): string {
-  if (days === 7) return day.toLocaleDateString(undefined, { weekday: "short" });
-  return ago % 5 === 0 ? day.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
-}
-
-function dayColumns(buckets: HourBucket[], days: number, now: Date): Column[] {
-  const cols: Column[] = [];
-  const index = new Map<string, Column>();
-  for (let d = days - 1; d >= 0; d--) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - d);
-    const col: Column = {
-      start: Math.floor(day.getTime() / 1000),
-      label: dayLabel(day, days, d),
-      title: day.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
-      bySource: emptySources(),
-      total: 0,
-    };
-    index.set(day.toDateString(), col);
-    cols.push(col);
-  }
-  for (const b of buckets) addBucket(index.get(new Date(middle(b) * 1000).toDateString()), b);
-  return cols;
-}
-
-/** One model's tokens; with several Claude accounts, one row per account (`account`). */
-export type ModelRow = Totals & { source: ProviderSource; account?: string; model: string };
+/** A model's totals, plus its timed output and time (`tokenSpeed.ts`); with several Claude accounts, one row per account (`account`). */
+export type ModelRow = Totals & {
+  source: ProviderSource;
+  account?: string;
+  model: string;
+  timedOutput: number;
+  timedMs: number;
+};
 
 export function byModel(buckets: HourBucket[]): ModelRow[] {
   const rows = new Map<string, ModelRow>();
@@ -263,7 +210,7 @@ export function byModel(buckets: HourBucket[]): ModelRow[] {
     const key = `${seriesKey(b)}\u0000${b.model}`;
     let row = rows.get(key);
     if (!row) {
-      row = { source: b.source, account: b.account, model: b.model, ...sum([]) };
+      row = { source: b.source, account: b.account, model: b.model, ...sum([]), timedOutput: 0, timedMs: 0 };
       rows.set(key, row);
     }
     const t = sum([b]);
@@ -274,6 +221,8 @@ export function byModel(buckets: HourBucket[]): ModelRow[] {
     row.cacheWrite += t.cacheWrite;
     row.requests += t.requests;
     row.cents += t.cents;
+    row.timedOutput += b.timedOutput ?? 0;
+    row.timedMs += b.timedMs ?? 0;
   }
   return [...rows.values()].sort((a, b) => b.tokens - a.tokens || b.requests - a.requests);
 }
@@ -292,7 +241,7 @@ export function weekGrid(buckets: HourBucket[]): number[][] {
 /** "claude-opus-5-5" -> "Opus 5.5", "gpt-6.1-terra" -> "GPT-6.1 Terra", Cursor "default" -> "Auto", "opencode-go/deepseek-v4.1-flash" -> "Deepseek V4.1 Flash (opencode-go)". */
 export function modelName(raw: string): string {
   if (raw === "default") return "Auto";
-  if (raw === "unknown") return "Unknown model";
+  if (raw === "unknown") return t("models.unknown");
   // OpenCode ids are "provider/model": name the model, keep the provider beside it.
   const slash = raw.indexOf("/");
   if (slash > 0) return `${modelName(raw.slice(slash + 1))} (${raw.slice(0, slash)})`;
@@ -314,17 +263,13 @@ export function modelName(raw: string): string {
 
 /** 1284 -> "1,284", 12_900 -> "12.9K", 4_200_000 -> "4.2M", 1.2e9 -> "1.2B". */
 export function compact(n: number): string {
-  if (n < 10_000) return Math.round(n).toLocaleString();
-  const units: [number, string][] = [
-    [1e9, "B"],
-    [1e6, "M"],
-    [1e3, "K"],
-  ];
-  for (const [size, suffix] of units) {
-    if (n >= size) {
-      const v = n / size;
-      return `${v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}${suffix}`;
-    }
-  }
-  return String(n);
+  if (n < 10_000) return Math.round(n).toLocaleString(dateLocale());
+  const units = [
+    [1e9, "number.billion"],
+    [1e6, "number.million"],
+    [1e3, "number.thousand"],
+  ] as const;
+  const [size, unit] = units.find(([from]) => n >= from) ?? units[2];
+  const v = n / size;
+  return t(unit, { n: decimal(v, v >= 100 || v.toFixed(1).endsWith(".0") ? 0 : 1) });
 }

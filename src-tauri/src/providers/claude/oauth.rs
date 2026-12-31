@@ -12,25 +12,25 @@
 //! Mapping matches Claude Monitor's org `/usage` parser (prefer `limits[]`,
 //! Fable from `weekly_scoped`, credits in minor units).
 
-use std::fs;
-use std::path::PathBuf;
-
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::providers::claude::account::load_account_signals;
 use crate::providers::claude::homes::ClaudeHome;
+use crate::providers::claude::live_cache::{
+    cache_file, load_live_cache, save_live_cache, LiveCache,
+};
 use crate::providers::claude::map::{
     bundle_from_windows, ExtraCredits, LimitRow, UsageWindows, Window,
 };
+use crate::providers::claude::sign_in::{self, token_expired, CODE_EXPIRED};
 use crate::providers::timefmt::{format_resets_in_unix, now_unix_ms, parse_iso_to_unix};
 use crate::providers::{
-    Confidence, InfoRow, ProviderBundle, ProviderError, ResetGrant, UsageProvider,
+    net, Confidence, InfoRow, ProviderBundle, ProviderError, ResetGrant, UsageProvider,
 };
 
 const USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 const OAUTH_BETA: &str = "oauth-2025-04-20";
-const EXPIRED: &str = "Claude Code's sign-in has expired. Open Claude Code once to refresh it.";
 const USER_AGENT: &str = "claude-code/2.1.337";
 
 /// The live usage of the account signed in to this folder.
@@ -38,7 +38,7 @@ pub(crate) struct ClaudeOauthProvider<'a>(pub &'a ClaudeHome);
 
 impl UsageProvider for ClaudeOauthProvider<'_> {
     fn collect(&self) -> Result<ProviderBundle, ProviderError> {
-        let root = self.0.load_credentials()?;
+        let (root, source) = sign_in::load(self.0)?;
         if root.get("claudeAiOauth").is_none() {
             return Err(ProviderError::Missing(
                 "claudeAiOauth missing (API key mode?)".into(),
@@ -60,7 +60,13 @@ impl UsageProvider for ClaudeOauthProvider<'_> {
         let account = cache_identity(&root);
         let file = cache_file(self.0);
 
-        let (raw, fetched_ms) = match live_or_cached(&access, &file, &account, expired)? {
+        let live = live_or_cached(&access, &file, &account, expired).map_err(|err| match err {
+            ProviderError::Auth(note) if note == CODE_EXPIRED => {
+                ProviderError::Auth(source.expired_note().into())
+            }
+            other => other,
+        })?;
+        let (raw, fetched_ms) = match live {
             Live::Fetched(raw, at) | Live::Cached(raw, at) => (raw, at),
         };
         let usage: OauthUsage = serde_json::from_value(raw)
@@ -250,66 +256,6 @@ enum Live {
     Cached(Value, u64),
 }
 
-/// The last live usage body, kept on disk so a restart or a 429 shows that
-/// instead of Claude Code's older cache. Percentages only; no tokens.
-#[derive(serde::Serialize, Deserialize, Default)]
-struct LiveCache {
-    /// The cache file's name; one file per config folder.
-    #[serde(skip)]
-    file: String,
-    account: String,
-    fetched_ms: u64,
-    backoff_until_ms: u64,
-    usage: Option<Value>,
-    /// Last good `cedar_ember` (reset grants) object, and when it was last asked for.
-    #[serde(default)]
-    grants: Option<Value>,
-    #[serde(default)]
-    grants_attempt_ms: u64,
-}
-
-/// `claude-usage.json` for the default folder, `claude-usage-<key>.json` for the others.
-fn cache_file(home: &ClaudeHome) -> String {
-    match home.is_default() {
-        true => "claude-usage.json".into(),
-        false => format!("claude-usage-{}.json", home.key),
-    }
-}
-
-fn live_cache_path(file: &str) -> Option<PathBuf> {
-    Some(crate::providers::paths::tokai_cache()?.join(file))
-}
-
-fn load_live_cache(file: &str, account: &str) -> LiveCache {
-    let mut cache = live_cache_path(file)
-        .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|raw| serde_json::from_str::<LiveCache>(&raw).ok())
-        .filter(|c| c.account == account)
-        .unwrap_or_else(|| LiveCache {
-            account: account.to_string(),
-            ..Default::default()
-        });
-    cache.file = file.to_string();
-    cache
-}
-
-fn save_live_cache(cache: &LiveCache) {
-    let Some(path) = live_cache_path(&cache.file) else {
-        return;
-    };
-    let Some(dir) = path.parent() else { return };
-    if fs::create_dir_all(dir).is_err() {
-        return;
-    }
-    let tmp = dir.join(format!(".{}.tmp", cache.file));
-    let Ok(body) = serde_json::to_vec(cache) else {
-        return;
-    };
-    if fs::write(&tmp, body).is_ok() {
-        let _ = fs::rename(&tmp, &path);
-    }
-}
-
 fn live_or_cached(
     access: &str,
     file: &str,
@@ -327,7 +273,7 @@ fn live_or_cached(
 
     // An expired token would only earn a 401; wait for Claude Code to renew it.
     if expired {
-        return remembered(&cache).ok_or_else(|| ProviderError::Auth(EXPIRED.into()));
+        return remembered(&cache).ok_or_else(|| ProviderError::Auth(CODE_EXPIRED.into()));
     }
 
     if now < cache.fetched_ms + MIN_LIVE_INTERVAL_MS {
@@ -353,13 +299,13 @@ fn live_or_cached(
         Ok(response) => {
             let raw: Value = response
                 .into_json()
-                .map_err(|e| ProviderError::Parse(format!("oauth usage json: {e}")))?;
+                .map_err(|e| net::body_error("Claude", &e, "oauth usage json"))?;
             let live = accept_usage(&mut cache, raw, now);
             save_live_cache(&cache);
             live
         }
         Err(ureq::Error::Status(401 | 403, _)) => {
-            remembered(&cache).ok_or_else(|| ProviderError::Auth(EXPIRED.into()))
+            remembered(&cache).ok_or_else(|| ProviderError::Auth(CODE_EXPIRED.into()))
         }
         Err(ureq::Error::Status(429, response)) => {
             let wait_secs = response
@@ -379,7 +325,7 @@ fn live_or_cached(
         Err(other) => {
             log!("[tokai] claude oauth usage failed: {other}");
             remembered(&cache)
-                .ok_or_else(|| ProviderError::Io(format!("oauth usage request failed: {other}")))
+                .ok_or_else(|| net::request_error("Claude", &other, "oauth usage request failed"))
         }
     }
 }
@@ -429,20 +375,6 @@ fn ago(secs: u64) -> String {
         s if s < 86_400 => format!("{}h", s / 3_600),
         s => format!("{}d", s / 86_400),
     }
-}
-
-fn token_expired(root: &Value) -> bool {
-    let expires_at = root
-        .pointer("/claudeAiOauth/expiresAt")
-        .and_then(|v| v.as_u64())
-        .unwrap_or(u64::MAX);
-    // Claude Code writes milliseconds; accept seconds too.
-    let expires_ms = if expires_at < 100_000_000_000 {
-        expires_at.saturating_mul(1000)
-    } else {
-        expires_at
-    };
-    expires_ms <= now_unix_ms()
 }
 
 #[derive(Debug, Deserialize)]
@@ -655,7 +587,7 @@ mod tests {
         else {
             return;
         };
-        if home.load_credentials().is_err() {
+        if !matches!(sign_in::code_credentials(&home), Ok(Some(_))) {
             return;
         }
         let bundle = match ClaudeOauthProvider(&home).collect() {
